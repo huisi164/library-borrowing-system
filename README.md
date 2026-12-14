@@ -2,7 +2,7 @@
 
 Java Web 课程小组项目。A 负责部署与登录权限，B 负责图书管理与检索，C 负责借还和事务。
 
-**当前版本为工程骨架。** 登录页可以提交并校验表单令牌。角色登录和业务页面将在各模块 PR 合入后启用。拟用答辩标签为 `v1.0-final`，通过联合验收后再发布。
+**本分支支持登录与角色权限。** 管理员进入 `/admin/books`，读者进入 `/books`。在图书和借还 Servlet 注册前，对应页面显示登录成功、角色和退出按钮。拟用答辩标签为 `v1.0-final`，通过联合验收后再发布。
 
 ## 1. 准备环境
 
@@ -79,7 +79,11 @@ Copy-Item target\library.war (Join-Path $base 'webapps')
 
 ## 4. 开发交接
 
-- B 从 `feature/b-book` 开发，先交付库存 DAO。C 从 `feature/c-borrow` 开发，事务中使用 B 提供的同一个连接。`DBUtil.getConnection()` 抛出 `SQLException`，连接由创建方关闭。
+- B 从 main 建 `feature/b-book` 开发，先交付库存 DAO。C 从 main 建 `feature/c-borrow` 开发，事务中使用 B 提供的同一个连接。`DBUtil.getConnection()` 抛出 `SQLException`，连接由创建方关闭。
 - Servlet 继承 `BaseServlet`。GET 调用 `moveFlash(request)` 后用 `render(request, response, "reader/books")` 进入视图。重定向前调用 `flash(request, "success", "操作成功")`。表单错误调用 `clearFlash(request)`，将 `errorMessage` 放在 request。
 - JSP 参考 `WEB-INF/views/login.jsp`，表单使用 POST、`<c:url>` 和隐藏字段 `csrfToken`。页面引用 `common/header.jsp`。业务使用 `sessionScope.currentUser` 的 `id`、`username`、`role`。用户编号由服务端取得。
 - 在自己的分支执行 `./mvnw -B clean package` 后提交 PR，附复现步骤和结果，请另一位成员评审。`main` 保持可部署。
+
+## 5. 登录验收与报告
+
+启动应用后在项目根目录使用 PowerShell 7 执行 `./scripts/check-auth.ps1`，检查演示账号、角色跳转、越权、表单令牌与退出。参阅 [A 验收记录](docs/test-record-a.md) 和 [项目报告阶段稿](docs/project-report.md)。

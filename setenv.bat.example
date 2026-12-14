@@ -1,0 +1,4 @@
+@echo off
+set "LIBRARY_DB_URL=jdbc:mysql://127.0.0.1:3306/library_db?sslMode=REQUIRED&characterEncoding=UTF-8&connectionTimeZone=%%2B08:00&forceConnectionTimeZoneToSession=true&useAffectedRows=false"
+set "LIBRARY_DB_USER=library_app"
+set "LIBRARY_DB_PASSWORD=REPLACE_WITH_LOCAL_PASSWORD"

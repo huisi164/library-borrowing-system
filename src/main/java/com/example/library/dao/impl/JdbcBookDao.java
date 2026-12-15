@@ -1,6 +1,7 @@
 package com.example.library.dao.impl;
 
 import com.example.library.dao.BookDao;
+import com.example.library.dto.BookPage;
 import com.example.library.entity.Book;
 import com.example.library.exception.DataAccessException;
 import com.example.library.util.DBUtil;
@@ -133,16 +134,74 @@ public final class JdbcBookDao implements BookDao {
         }
     }
 
+    @Override
+    public BookPage searchPage(String keyword, boolean activeOnly, long requestedPage) {
+        String head = activeOnly ? SEARCH_ACTIVE_HEAD : SEARCH_ALL_HEAD;
+        String query = filteredSql(head, keyword);
+        try (Connection conn = DBUtil.getConnection()) {
+            // 统计和取数使用同一快照，避免并发下架时末页数据与总数不符。
+            conn.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+            conn.setAutoCommit(false);
+            try {
+                long total;
+                String countSql = "SELECT COUNT(*) FROM (" + query + ") AS matching_books";
+                try (PreparedStatement count = conn.prepareStatement(countSql)) {
+                    bindKeyword(count, keyword);
+                    try (ResultSet rows = count.executeQuery()) {
+                        rows.next();
+                        total = rows.getLong(1);
+                    }
+                }
+                long pages = BookPage.pageCount(total);
+                long number = Math.min(requestedPage, pages);
+                long offset = (number - 1) * BookPage.SIZE;
+                List<Book> books = selectBooks(conn, query, keyword, offset);
+                conn.commit();
+                return new BookPage(books, total, number, pages);
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("分页检索图书失败", e);
+        }
+    }
+
     private List<Book> search(String head, String keyword) {
-        boolean filtered = keyword != null && !keyword.isEmpty();
-        String sql = head + (filtered ? KEYWORD_FILTER : "") + ORDER_TAIL;
+        try (Connection conn = DBUtil.getConnection()) {
+            return selectBooks(conn, filteredSql(head, keyword), keyword, null);
+        } catch (SQLException e) {
+            throw new DataAccessException("检索图书失败", e);
+        }
+    }
+
+    private static String filteredSql(String head, String keyword) {
+        return keyword == null || keyword.isEmpty() ? head : head + KEYWORD_FILTER;
+    }
+
+    /** 返回下一个可用的 JDBC 参数序号。 */
+    private static int bindKeyword(PreparedStatement ps, String keyword) throws SQLException {
+        if (keyword == null || keyword.isEmpty()) {
+            return 1;
+        }
+        String pattern = "%" + escapeLike(keyword) + "%";
+        ps.setString(1, pattern);
+        ps.setString(2, pattern);
+        return 3;
+    }
+
+    private List<Book> selectBooks(Connection conn, String query, String keyword, Long offset)
+            throws SQLException {
+        String sql = query + ORDER_TAIL;
+        if (offset != null) {
+            sql += " LIMIT ? OFFSET ?";
+        }
         List<Book> books = new ArrayList<>();
-        try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            if (filtered) {
-                String pattern = "%" + escapeLike(keyword) + "%";
-                ps.setString(1, pattern);
-                ps.setString(2, pattern);
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            int index = bindKeyword(ps, keyword);
+            if (offset != null) {
+                ps.setInt(index, BookPage.SIZE);
+                ps.setLong(index + 1, offset);
             }
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -150,8 +209,6 @@ public final class JdbcBookDao implements BookDao {
                 }
             }
             return books;
-        } catch (SQLException e) {
-            throw new DataAccessException("检索图书失败", e);
         }
     }
 

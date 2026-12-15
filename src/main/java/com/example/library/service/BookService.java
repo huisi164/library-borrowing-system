@@ -3,6 +3,7 @@ package com.example.library.service;
 import com.example.library.dao.BookDao;
 import com.example.library.dao.impl.JdbcBookDao;
 import com.example.library.dto.BookForm;
+import com.example.library.dto.BookPage;
 import com.example.library.entity.Book;
 import com.example.library.exception.BusinessException;
 import com.example.library.exception.DataAccessException;
@@ -38,6 +39,31 @@ public final class BookService {
 
     public List<Book> searchForAdmin(String rawKeyword) {
         return bookDao.searchAll(normalizeKeyword(rawKeyword));
+    }
+
+    public BookPage searchForReader(String keyword, String page) {
+        return bookDao.searchPage(normalizeKeyword(keyword), true, parsePage(page));
+    }
+
+    public BookPage searchForAdmin(String keyword, String page) {
+        return bookDao.searchPage(normalizeKeyword(keyword), false, parsePage(page));
+    }
+
+    private static long parsePage(String page) {
+        if (page == null) {
+            return 1;
+        }
+        if (page.matches("[0-9]+")) {
+            try {
+                long number = Long.parseLong(page);
+                if (number > 0) {
+                    return number;
+                }
+            } catch (NumberFormatException e) {
+                throw new ValidationException("页码过大", "page");
+            }
+        }
+        throw new ValidationException("页码必须是正整数", "page");
     }
 
     public Book requireBook(long bookId) {

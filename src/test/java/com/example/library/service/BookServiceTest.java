@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.example.library.dto.BookForm;
+import com.example.library.dto.BookPage;
 import com.example.library.entity.Book;
 import com.example.library.exception.BusinessException;
 import com.example.library.exception.NotFoundException;
@@ -128,6 +129,43 @@ class BookServiceTest {
     @Test
     void deactivateMissingBookIsNotFound() {
         assertThrows(NotFoundException.class, () -> service.deactivate(99L));
+    }
+
+    @Test
+    void paginationFiltersBeforeCountingAndKeepsRolesSeparate() {
+        for (long id = 4; id <= 15; id++) {
+            db.addBook(id, "书" + id, "分页作者", 1, 1);
+        }
+        db.books.get(15L).active = false;
+        BookPage first = service.searchForReader(" 分页作者 ", null);
+        BookPage last = service.searchForReader("分页作者", "2");
+        assertEquals(11, first.total());
+        assertEquals(10, first.books().size());
+        assertEquals(14, first.books().get(0).getId());
+        assertEquals(5, first.books().get(9).getId());
+        assertEquals(1, last.books().size());
+        assertEquals(4, last.books().get(0).getId());
+        assertEquals(12, service.searchForAdmin("分页作者", "1").total());
+    }
+
+    @Test
+    void emptySearchAndOutOfRangePagesAreClamped() {
+        BookPage empty = service.searchForReader("不存在", "99");
+        assertEquals(0, empty.total());
+        assertTrue(empty.books().isEmpty());
+        assertEquals(1, empty.number());
+        assertEquals(1, service.searchForAdmin("", "9223372036854775807").number());
+        assertEquals(1, BookPage.pageCount(10));
+        assertEquals(2, BookPage.pageCount(20));
+    }
+
+    @Test
+    void invalidPageReturnsFieldError() {
+        for (String page : List.of("", "0", "-1", "1.2", "abc", "9223372036854775808")) {
+            ValidationException error = assertThrows(ValidationException.class,
+                    () -> service.searchForReader("", page));
+            assertEquals("page", error.getField());
+        }
     }
 
     private static BookForm form(String title, String author, String totalCopies) {

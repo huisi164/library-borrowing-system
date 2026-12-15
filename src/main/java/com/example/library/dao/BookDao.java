@@ -1,5 +1,6 @@
 package com.example.library.dao;
 
+import com.example.library.dto.BookPage;
 import com.example.library.entity.Book;
 import java.sql.Connection;
 import java.util.List;
@@ -21,6 +22,9 @@ public interface BookDao {
 
     /** 管理员检索：上架与已下架图书都返回。空串表示不过滤。 */
     List<Book> searchAll(String keyword);
+
+    /** 分页使用服务端指定的上架范围，与库存事务相互独立。 */
+    BookPage searchPage(String keyword, boolean activeOnly, long requestedPage);
 
     /** 新增图书，初始可借数等于总册数，返回影响行数。 */
     int insert(Book book);

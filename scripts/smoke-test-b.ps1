@@ -2,6 +2,8 @@
 $ErrorActionPreference = "Stop"
 $BASE = "http://127.0.0.1:8080/library"
 $script:results = New-Object System.Collections.ArrayList
+$run = Get-Date -Format "MMddHHmmss"
+$bookTitle = "测试书$run"
 
 function New-Client {
     $h = [System.Net.Http.HttpClientHandler]::new()
@@ -31,6 +33,8 @@ function Csrf($html) {
     return $null
 }
 
+function Q($text) { return [uri]::EscapeDataString($text) }
+
 function Note($name, $ok, $detail) {
     [void]$script:results.Add([pscustomobject]@{ 场景 = $name; 结果 = $(if ($ok) { "通过" } else { "失败" }); 详情 = $detail })
     $flag = if ($ok) { "PASS" } else { "FAIL" }
@@ -50,11 +54,11 @@ $has = $list.Body.Contains("三体") -and $list.Body.Contains("活着") -and $li
 Note "管理员图书列表含演示样书" (($list.Status -eq 200) -and $has) "status=$($list.Status) 命中3本=$has"
 $tok = Csrf $list.Body
 
-$c = Req $admin "$BASE/admin/books/create" "POST" @{ title = "  测试书  "; author = " B组 "; totalCopies = "1"; csrfToken = $tok }
-$l2 = Req $admin "$BASE/admin/books?q=%E6%B5%8B%E8%AF%95%E4%B9%A6"
+$c = Req $admin "$BASE/admin/books/create" "POST" @{ title = "  $bookTitle  "; author = " B组 "; totalCopies = "1"; csrfToken = $tok }
+$l2 = Req $admin ("$BASE/admin/books?q=" + (Q $bookTitle))
 $m = [regex]::Match($l2.Body, '/admin/books/edit\?bookId=(\d+)')
 $newId = if ($m.Success) { $m.Groups[1].Value } else { "" }
-$rowOk = $l2.Body -match "测试书" -and $l2.Body -match ">1<"
+$rowOk = $l2.Body.Contains($bookTitle) -and $l2.Body -match ">1<"
 Note "新增图书，初始可借=总册数" (($c.Status -eq 302) -and $rowOk) "status=$($c.Status) bookId=$newId 行数据正确=$rowOk"
 
 # ============ 读者 ============
@@ -64,21 +68,23 @@ $rt = Csrf $rlp.Body
 $rl = Req $reader "$BASE/login" "POST" @{ username = "reader1"; password = "reader123"; csrfToken = $rt }
 Note "读者登录" (($rl.Status -eq 302) -and $rl.Location -match "/books") "status=$($rl.Status) location=$($rl.Location)"
 
-$s = Req $reader "$BASE/books?q=%E6%B5%8B%E8%AF%95"
-Note "读者中文检索命中新书" (($s.Status -eq 200) -and $s.Body.Contains("测试书")) "status=$($s.Status)"
+$s = Req $reader ("$BASE/books?q=" + (Q $bookTitle))
+Note "读者中文检索命中新书" (($s.Status -eq 200) -and $s.Body.Contains($bookTitle)) "status=$($s.Status)"
 $rtok = Csrf $s.Body
 
 $loan = Req $reader "$BASE/loans/borrow" "POST" @{ bookId = $newId; csrfToken = $rtok }
-$after = Req $reader "$BASE/books?q=%E6%B5%8B%E8%AF%95"
+$after = Req $reader ("$BASE/books?q=" + (Q $bookTitle))
 Note "借出后库存 1 → 0，按钮变暂无可借" (($loan.Status -eq 302) -and $after.Body.Contains("暂无可借")) "status=$($loan.Status) 暂无可借=$($after.Body.Contains('暂无可借'))"
 
 # ============ 下架 ============
-$a2 = Req $admin "$BASE/admin/books?q=%E6%B5%8B%E8%AF%95"
+$a2 = Req $admin ("$BASE/admin/books?q=" + (Q $bookTitle))
 $aTok = Csrf $a2.Body
 $d = Req $admin "$BASE/admin/books/deactivate" "POST" @{ bookId = $newId; csrfToken = $aTok }
-$a3 = Req $admin "$BASE/admin/books?q=%E6%B5%8B%E8%AF%95"
-$readerAfter = Req $reader "$BASE/books?q=%E6%B5%8B%E8%AF%95"
-Note "下架后读者列表不再展示" (($d.Status -eq 302) -and $a3.Body.Contains("已下架") -and (-not $readerAfter.Body.Contains("测试书"))) "status=$($d.Status) 管理员显示已下架=$($a3.Body.Contains('已下架')) 读者仍能搜到=$($readerAfter.Body.Contains('测试书'))"
+$a3 = Req $admin ("$BASE/admin/books?q=" + (Q $bookTitle))
+$readerAfter = Req $reader ("$BASE/books?q=" + (Q $bookTitle))
+# 检索框会把关键词回显在 value 里，因此用结果行数判断，而不是文本命中
+$readerRows = ([regex]::Matches($readerAfter.Body, "<tr>")).Count
+Note "下架后读者列表不再展示" (($d.Status -eq 302) -and $a3.Body.Contains("已下架") -and ($readerRows -eq 0)) "status=$($d.Status) 管理员显示已下架=$($a3.Body.Contains('已下架')) 读者结果行数=$readerRows"
 
 $dd = Req $admin "$BASE/admin/books/deactivate" "POST" @{ bookId = $newId; csrfToken = $aTok }
 $ad = Req $admin "$BASE/admin/books"
@@ -90,33 +96,34 @@ $mrec = [regex]::Match($lp2.Body, 'name="recordId"\s+value="(\d+)"')
 $recId = if ($mrec.Success) { $mrec.Groups[1].Value } else { "" }
 $ltok = Csrf $lp2.Body
 $ret = Req $admin "$BASE/admin/loans/return" "POST" @{ recordId = $recId; csrfToken = $ltok }
-$l5 = Req $admin "$BASE/admin/books?q=%E6%B5%8B%E8%AF%95"
-$stockOk = $l5.Body -match "<td>1</td>\s*<td>1</td>" 
+$l5 = Req $admin ("$BASE/admin/books?q=" + (Q $bookTitle))
+$stockOk = $l5.Body -match "<td>1</td>\s*<td>1</td>"
 Note "已下架图书仍可归还，库存 0 → 1" (($ret.Status -eq 302) -and $stockOk) "recordId=$recId status=$($ret.Status) 库存回到1=$stockOk"
 
-# ============ 字面匹配 ============
+# ============ 字面匹配 % _ ! ============
 $specials = @(
-    @{ title = "百分比%书目"; q = "%25"; label = "%" },
-    @{ title = "下划线_书目"; q = "_"; label = "_" },
-    @{ title = "感叹!书目"; q = "%21"; label = "!" }
+    @{ title = "百分比%$run"; query = "%$run"; label = "%" },
+    @{ title = "下划线_$run"; query = "_$run"; label = "_" },
+    @{ title = "感叹!$run"; query = "!$run"; label = "!" }
 )
 foreach ($sp in $specials) {
     $cur = Req $admin "$BASE/admin/books"
     $tk = Csrf $cur.Body
     $cc = Req $admin "$BASE/admin/books/create" "POST" @{ title = $sp.title; author = "B组"; totalCopies = "1"; csrfToken = $tk }
-    $f = Req $admin ("$BASE/admin/books?q=" + $sp.q)
+    $f = Req $admin ("$BASE/admin/books?q=" + (Q $sp.query))
     $rows = ([regex]::Matches($f.Body, "<tr>")).Count - 1
-    Note ("字面匹配 " + $sp.label) (($cc.Status -eq 302) -and $f.Body.Contains($sp.title) -and ($rows -eq 1)) "命中行数=$rows"
+    $hit = $f.Body.Contains($sp.title)
+    Note ("字面匹配 " + $sp.label) (($cc.Status -eq 302) -and $hit -and ($rows -eq 1)) "命中行数=$rows"
 }
 
 # ============ 边界 ============
-$long = [uri]::EscapeDataString(("中" * 101))
+$long = Q ("中" * 101)
 $tl = Req $reader ("$BASE/books?q=" + $long)
 Note "超长关键词返回 400" ($tl.Status -eq 400) "status=$($tl.Status)"
 
 $cur2 = Req $admin "$BASE/admin/books"
 $tk2 = Csrf $cur2.Body
-$z = Req $admin "$BASE/admin/books/create" "POST" @{ title = "零册书"; author = "B组"; totalCopies = "0"; csrfToken = $tk2 }
+$z = Req $admin "$BASE/admin/books/create" "POST" @{ title = "零册书$run"; author = "B组"; totalCopies = "0"; csrfToken = $tk2 }
 Note "总册数为 0 返回 400 并回填" (($z.Status -eq 400) -and $z.Body.Contains("总册数必须大于 0")) "status=$($z.Status) 提示=$($z.Body.Contains('总册数必须大于 0'))"
 
 $cur3 = Req $admin "$BASE/admin/books"
@@ -136,7 +143,9 @@ $ar = Req $anon "$BASE/books"
 Note "未登录访问 /books 跳登录页" (($ar.Status -eq 302) -and $ar.Location -match "/login") "status=$($ar.Status) location=$($ar.Location)"
 
 Write-Host ""
-Write-Host "===== 汇总 ====="
+Write-Host "===== 汇总（批次 $run）====="
 $script:results | Format-Table -AutoSize | Out-String -Width 220 | Write-Host
 $pass = ($script:results | Where-Object { $_.结果 -eq "通过" }).Count
 Write-Host ("通过 {0} / {1}" -f $pass, $script:results.Count)
+
+

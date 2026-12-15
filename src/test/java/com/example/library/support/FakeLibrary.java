@@ -3,6 +3,7 @@ package com.example.library.support;
 import com.example.library.dao.BookDao;
 import com.example.library.dao.BorrowRecordDao;
 import com.example.library.dto.BorrowRecordRow;
+import com.example.library.dto.BookPage;
 import com.example.library.entity.Book;
 import com.example.library.entity.BorrowRecord;
 import com.example.library.exception.DataAccessException;
@@ -204,6 +205,16 @@ public final class FakeLibrary {
         @Override
         public List<Book> searchAll(String keyword) {
             return search(keyword, false);
+        }
+
+        @Override
+        public BookPage searchPage(String keyword, boolean activeOnly, long requestedPage) {
+            List<Book> matches = search(keyword, activeOnly);
+            long pages = BookPage.pageCount(matches.size());
+            long number = Math.min(requestedPage, pages);
+            int start = (int) ((number - 1) * BookPage.SIZE);
+            int end = Math.min(matches.size(), start + BookPage.SIZE);
+            return new BookPage(matches.subList(start, end), matches.size(), number, pages);
         }
 
         private List<Book> search(String keyword, boolean activeOnly) {

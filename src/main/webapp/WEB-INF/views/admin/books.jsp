@@ -31,7 +31,7 @@
     </form>
     <c:choose>
         <c:when test="${empty requestScope.books}">
-            <p class="empty">书库里还没有图书，先新增一本试试。</p>
+            <p class="empty">没有符合条件的图书。</p>
         </c:when>
         <c:otherwise>
             <div class="table-wrap">
@@ -83,6 +83,7 @@
                     </tbody>
                 </table>
             </div>
+            <jsp:include page="../common/book-pagination.jsp"/>
         </c:otherwise>
     </c:choose>
 </main>

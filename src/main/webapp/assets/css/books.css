@@ -14,3 +14,7 @@
 .form-actions { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
 .form-error { margin: 0 0 14px; padding: 10px 14px; border-radius: 6px; background: #fff1eb; color: #942e20; }
 .static-value { margin: 0; color: #33463f; }
+.book-pagination {
+    display: flex; justify-content: center; align-items: center; gap: 16px;
+    flex-wrap: wrap; margin-top: 18px; color: #33463f;
+}

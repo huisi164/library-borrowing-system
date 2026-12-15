@@ -1,0 +1,41 @@
+package com.example.library.dto;
+
+/**
+ * 新增和编辑共用的表单回填对象。totalCopies 以字符串接收，便于把非法输入原样回填给用户。
+ */
+public final class BookForm {
+    private String bookId = "";
+    private String title = "";
+    private String author = "";
+    private String totalCopies = "";
+
+    public static BookForm empty() {
+        return new BookForm();
+    }
+
+    public static BookForm of(long bookId, String title, String author, int totalCopies) {
+        BookForm form = new BookForm();
+        form.bookId = String.valueOf(bookId);
+        form.title = title == null ? "" : title;
+        form.author = author == null ? "" : author;
+        form.totalCopies = String.valueOf(totalCopies);
+        return form;
+    }
+
+    public String getBookId() { return bookId; }
+    public void setBookId(String bookId) { this.bookId = bookId == null ? "" : bookId; }
+
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title == null ? "" : title; }
+
+    public String getAuthor() { return author; }
+    public void setAuthor(String author) { this.author = author == null ? "" : author; }
+
+    public String getTotalCopies() { return totalCopies; }
+    public void setTotalCopies(String totalCopies) { this.totalCopies = totalCopies == null ? "" : totalCopies; }
+
+    /** 编辑态只允许改书名和作者，总册数以数据库为准。 */
+    public boolean isEdit() {
+        return !bookId.isEmpty();
+    }
+}

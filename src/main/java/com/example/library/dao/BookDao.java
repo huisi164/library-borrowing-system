@@ -2,6 +2,7 @@ package com.example.library.dao;
 
 import com.example.library.entity.Book;
 import java.sql.Connection;
+import java.util.List;
 
 /**
  * 图书与库存数据访问契约。库存写方法必须保留传入连接，由 Service 统一提交或回滚。
@@ -14,4 +15,19 @@ public interface BookDao {
     int decrementAvailable(Connection conn, long bookId);
 
     int incrementAvailable(Connection conn, long bookId);
+
+    /** 读者检索：只返回上架图书。keyword 由 Service 做长度校验，空串表示不过滤。 */
+    List<Book> searchActive(String keyword);
+
+    /** 管理员检索：上架与已下架图书都返回。空串表示不过滤。 */
+    List<Book> searchAll(String keyword);
+
+    /** 新增图书，初始可借数等于总册数，返回影响行数。 */
+    int insert(Book book);
+
+    /** 只更新书名和作者，库存字段不受影响，返回影响行数。 */
+    int updateMeta(long bookId, String title, String author);
+
+    /** 下架图书：is_active 置为 0，返回影响行数。 */
+    int deactivate(long bookId);
 }

@@ -8,21 +8,34 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * 临时的图书库存 JDBC 实现，按 B 组员的库存 DAO 契约落地。
- * B 的 PR 合并后，如类和实现不同，以 B 的实现替换本类即可，Service 不需要改动。
+ * 图书与库存的 JDBC 实现。
+ * 库存三方法使用传入的事务连接，由 C 的 Service 负责提交、回滚与关闭；查询与维护方法自己申请并关闭连接。
  */
 public final class JdbcBookDao implements BookDao {
-    private static final String FIND_BY_ID =
-            "SELECT id, title, author, total_copies, available_copies, is_active FROM books WHERE id = ?";
+    private static final String COLUMNS = "id, title, author, total_copies, available_copies, is_active";
+    private static final String FIND_BY_ID = "SELECT " + COLUMNS + " FROM books WHERE id = ?";
     private static final String LOCK_BY_ID = "SELECT id FROM books WHERE id = ? FOR UPDATE";
     private static final String DECREMENT_AVAILABLE =
             "UPDATE books SET available_copies = available_copies - 1 "
-                    + "WHERE id = ? AND is_active = TRUE AND available_copies > 0";
+                    + "WHERE id = ? AND is_active = 1 AND available_copies > 0";
     private static final String INCREMENT_AVAILABLE =
             "UPDATE books SET available_copies = available_copies + 1 "
                     + "WHERE id = ? AND available_copies < total_copies";
+    private static final String SEARCH_ACTIVE_HEAD =
+            "SELECT " + COLUMNS + " FROM books WHERE is_active = 1";
+    private static final String SEARCH_ALL_HEAD = "SELECT " + COLUMNS + " FROM books WHERE 1 = 1";
+    private static final String KEYWORD_FILTER =
+            " AND (title LIKE ? ESCAPE '!' OR author LIKE ? ESCAPE '!')";
+    private static final String ORDER_TAIL = " ORDER BY id DESC";
+    private static final String INSERT =
+            "INSERT INTO books (title, author, total_copies, available_copies, is_active) "
+                    + "VALUES (?, ?, ?, ?, 1)";
+    private static final String UPDATE_META = "UPDATE books SET title = ?, author = ? WHERE id = ?";
+    private static final String DEACTIVATE = "UPDATE books SET is_active = 0 WHERE id = ? AND is_active = 1";
 
     @Override
     public Book findById(long bookId) {
@@ -33,8 +46,7 @@ public final class JdbcBookDao implements BookDao {
                 if (!rs.next()) {
                     return null;
                 }
-                return new Book(rs.getLong("id"), rs.getString("title"), rs.getString("author"),
-                        rs.getInt("total_copies"), rs.getInt("available_copies"), rs.getBoolean("is_active"));
+                return readBook(rs);
             }
         } catch (SQLException e) {
             throw new DataAccessException("查询图书失败", e);
@@ -71,5 +83,85 @@ public final class JdbcBookDao implements BookDao {
         } catch (SQLException e) {
             throw new DataAccessException("恢复库存失败", e);
         }
+    }
+
+    @Override
+    public List<Book> searchActive(String keyword) {
+        return search(SEARCH_ACTIVE_HEAD, keyword);
+    }
+
+    @Override
+    public List<Book> searchAll(String keyword) {
+        return search(SEARCH_ALL_HEAD, keyword);
+    }
+
+    @Override
+    public int insert(Book book) {
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(INSERT)) {
+            ps.setString(1, book.getTitle());
+            ps.setString(2, book.getAuthor());
+            ps.setInt(3, book.getTotalCopies());
+            ps.setInt(4, book.getTotalCopies());
+            return ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("新增图书失败", e);
+        }
+    }
+
+    @Override
+    public int updateMeta(long bookId, String title, String author) {
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(UPDATE_META)) {
+            ps.setString(1, title);
+            ps.setString(2, author);
+            ps.setLong(3, bookId);
+            return ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("更新图书失败", e);
+        }
+    }
+
+    @Override
+    public int deactivate(long bookId) {
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(DEACTIVATE)) {
+            ps.setLong(1, bookId);
+            return ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("下架图书失败", e);
+        }
+    }
+
+    private List<Book> search(String head, String keyword) {
+        boolean filtered = keyword != null && !keyword.isEmpty();
+        String sql = head + (filtered ? KEYWORD_FILTER : "") + ORDER_TAIL;
+        List<Book> books = new ArrayList<>();
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            if (filtered) {
+                String pattern = "%" + escapeLike(keyword) + "%";
+                ps.setString(1, pattern);
+                ps.setString(2, pattern);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    books.add(readBook(rs));
+                }
+            }
+            return books;
+        } catch (SQLException e) {
+            throw new DataAccessException("检索图书失败", e);
+        }
+    }
+
+    /** 先转义转义符本身，再转义 % 和 _，保证用户输入的 !、%、_ 按字面匹配。 */
+    static String escapeLike(String keyword) {
+        return keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    }
+
+    private static Book readBook(ResultSet rs) throws SQLException {
+        return new Book(rs.getLong("id"), rs.getString("title"), rs.getString("author"),
+                rs.getInt("total_copies"), rs.getInt("available_copies"), rs.getBoolean("is_active"));
     }
 }

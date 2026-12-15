@@ -36,21 +36,27 @@ public final class FakeLibrary {
 
     public static final class BookState {
         public final long id;
-        public final String title;
-        public final String author;
+        public String title;
+        public String author;
         public final int total;
         public int available;
+        public boolean active;
 
         BookState(long id, String title, String author, int total, int available) {
+            this(id, title, author, total, available, true);
+        }
+
+        BookState(long id, String title, String author, int total, int available, boolean active) {
             this.id = id;
             this.title = title;
             this.author = author;
             this.total = total;
             this.available = available;
+            this.active = active;
         }
 
         BookState copy() {
-            return new BookState(id, title, author, total, available);
+            return new BookState(id, title, author, total, available, active);
         }
     }
 
@@ -83,6 +89,7 @@ public final class FakeLibrary {
         public final List<String> ops = new ArrayList<>();
         public final Stats stats = new Stats();
         public long nextRecordId = 1L;
+        public long nextBookId = 1000L;
 
         public boolean failNextIncrement;
         public boolean failNextInsertDeadlock;
@@ -186,7 +193,67 @@ public final class FakeLibrary {
             if (state == null) {
                 return null;
             }
-            return new Book(state.id, state.title, state.author, state.total, state.available, state.available > 0);
+            return new Book(state.id, state.title, state.author, state.total, state.available, state.active);
+        }
+
+        @Override
+        public List<Book> searchActive(String keyword) {
+            return search(keyword, true);
+        }
+
+        @Override
+        public List<Book> searchAll(String keyword) {
+            return search(keyword, false);
+        }
+
+        private List<Book> search(String keyword, boolean activeOnly) {
+            db.ops.add("search:" + (activeOnly ? "active" : "all") + ":" + keyword);
+            List<BookState> states = new ArrayList<>(db.books.values());
+            states.sort(Comparator.comparingLong((BookState state) -> state.id).reversed());
+            List<Book> result = new ArrayList<>();
+            for (BookState state : states) {
+                if (activeOnly && !state.active) {
+                    continue;
+                }
+                if (!keyword.isEmpty()
+                        && !state.title.contains(keyword) && !state.author.contains(keyword)) {
+                    continue;
+                }
+                result.add(new Book(state.id, state.title, state.author, state.total, state.available, state.active));
+            }
+            return result;
+        }
+
+        @Override
+        public int insert(Book book) {
+            long id = db.nextBookId++;
+            db.ops.add("insertBook:" + id);
+            db.books.put(id, new BookState(id, book.getTitle(), book.getAuthor(),
+                    book.getTotalCopies(), book.getTotalCopies()));
+            return 1;
+        }
+
+        @Override
+        public int updateMeta(long bookId, String title, String author) {
+            db.ops.add("updateMeta:" + bookId);
+            BookState state = db.books.get(bookId);
+            if (state == null) {
+                return 0;
+            }
+            state.title = title;
+            state.author = author;
+            return 1;
+        }
+
+        @Override
+        public int deactivate(long bookId) {
+            db.ops.add("deactivate:" + bookId);
+            BookState state = db.books.get(bookId);
+            if (state == null || !state.active) {
+                return 0;
+            }
+            state.active = false;
+            return 1;
         }
 
         @Override

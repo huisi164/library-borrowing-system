@@ -1,0 +1,16 @@
+.search-form { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 18px; }
+.search-form input[type="search"] {
+    min-width: 260px; padding: 8px 12px; border: 1px solid #a8b8b1; border-radius: 7px;
+    font: inherit; background: #fff;
+}
+.plain-link { color: #12665a; font-weight: 600; text-decoration: none; }
+.plain-link:hover { text-decoration: underline; }
+.table-actions { display: flex; align-items: center; gap: 12px; }
+.form-grid { display: grid; gap: 14px; max-width: 560px; }
+.form-grid label { display: grid; gap: 6px; font-weight: 600; }
+.form-grid input {
+    padding: 8px 12px; border: 1px solid #a8b8b1; border-radius: 7px; font: inherit; background: #fff;
+}
+.form-actions { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
+.form-error { margin: 0 0 14px; padding: 10px 14px; border-radius: 6px; background: #fff1eb; color: #942e20; }
+.static-value { margin: 0; color: #33463f; }

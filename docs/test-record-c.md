@@ -80,8 +80,26 @@ BUILD SUCCESS
 | borrow_records 总量 | 101 条（1 条种子未归还 + 100 条前三场景完成归还的历史记录；其中 book 1 归还 60 条、book 2 归还 40 条） |
 | 未归还记录 | 仅种子记录 1 条 |
 
-## 4. 等待联调的事项
+## 4. 页面级联调（临时整合 A 的 feature/a-auth 本地验证）
 
-- 当前 `main` 仍是 A 的骨架过滤器，`/loans`、`/admin/loans`、`/loans/borrow`、`/admin/loans/return` 的页面级联调要等 A 的权限 PR（#6）合并后部署 Tomcat 9 验证；届时补充页面截图：读者登录 → 我的借阅 → 借书 → 库存变化 → 管理员归还 → 库存恢复。
+为了在 A 的 PR #6 合并前验证 Servlet 与 JSP，本地临时分支将 A 的 `feature/a-auth` 快照与 C 的 `feature/c-borrow` 合并打包，部署到 Tomcat 9（`/library`，连接 `library_db`），用 HTTP 请求走完读者借还与管理端归还。该临时整合不进入 `feature/c-borrow` 提交。
+
+| 操作 | 预期 | 实测 |
+|---|---|---|
+| `reader1` 登录 | 302 → `/books` | 302，跳转 `/library/books` |
+| `GET /loans` | 200，显示种子借阅「平凡的世界」「借阅中」 | 200，字段与状态正确 |
+| `POST /loans/borrow bookId=1` | 302 → `/loans`，提示「借阅成功」，库存 1→0 | 302，页面出现「借阅成功」「三体」，`books(id=1).available_copies` 1→0，新增未归还记录 |
+| 再次借同一本 `bookId=1` | 业务拒绝，提示「图书暂不可借」并回滚 | 302，库存维持 0，未新增记录 |
+| `bookId=abc` / `bookId=999` | 400 / 404 | 400 / 404 |
+| `admin` 登录并 `GET /admin/loans` | 200，显示全部记录与归还按钮 | 200，含 reader1 的三体借阅、种子记录及归还表单 |
+| `POST /admin/loans/return` 归还三体记录 | 302 → `/admin/loans`，提示「归还成功」 | 302，页面出现「归还成功」「已归还」，`returned_at=2026-12-15 13:46:17`，库存 0→1，该记录不再未归还 |
+| 重复归还同一记录 | 业务拒绝「该记录已归还」 | 302，提示「该记录已归还」，库存保持 1 |
+| `recordId=0` / `recordId=9999` | 400 / 404 | 400 / 404 |
+
+页面验证后已删除本次在 `library_db` 生成的已归还测试记录，并将库存恢复为种子基线（book1=1、book2=2、book3=2；仅保留种子未归还记录 id=1）。
+
+## 5. 等待正式合并后的事项
+
+- A 的权限 PR #6 合并后，以 `main` 最新代码重新打包部署 Tomcat 9，补拍页面截图：读者登录 → 我的借阅 → 借书 → 库存变化 → 管理员归还 → 库存恢复。
 - B 的库存 DAO PR（#3）合并后，用 B 的实现替换本分支的临时 `JdbcBookDao`，重新打包并复跑本文件第 3 节命令，确认并发验收仍全部通过。
-- 登录与页面截图、以及最终 `docs/test-record.md` 的汇总由 C 向 A 提供本节「事务与测试」内容。
+- B 提交 PR 时由 C 主审；最终 `docs/test-record.md` 的汇总由 C 向 A 提供本节「事务与测试」内容。

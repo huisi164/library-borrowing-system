@@ -1,0 +1,145 @@
+package com.example.library.service;
+
+import com.example.library.dao.BookDao;
+import com.example.library.dao.impl.JdbcBookDao;
+import com.example.library.dto.BookForm;
+import com.example.library.dto.BookPage;
+import com.example.library.entity.Book;
+import com.example.library.exception.BusinessException;
+import com.example.library.exception.DataAccessException;
+import com.example.library.exception.NotFoundException;
+import com.example.library.exception.ValidationException;
+import java.util.List;
+
+/**
+ * 图书管理与检索的业务规则。库存增减不在这里做，由借还事务（C）调用库存 DAO 完成。
+ */
+public final class BookService {
+    public static final int MAX_KEYWORD_LENGTH = 100;
+    public static final int MAX_TITLE_LENGTH = 200;
+    public static final int MAX_AUTHOR_LENGTH = 100;
+    public static final int MAX_TOTAL_COPIES = 10_000;
+
+    public static final String MSG_BOOK_NOT_FOUND = "图书不存在";
+    public static final String MSG_ALREADY_INACTIVE = "该图书已下架，无需重复操作";
+
+    private final BookDao bookDao;
+
+    public BookService() {
+        this(new JdbcBookDao());
+    }
+
+    public BookService(BookDao bookDao) {
+        this.bookDao = bookDao;
+    }
+
+    public List<Book> searchForReader(String rawKeyword) {
+        return bookDao.searchActive(normalizeKeyword(rawKeyword));
+    }
+
+    public List<Book> searchForAdmin(String rawKeyword) {
+        return bookDao.searchAll(normalizeKeyword(rawKeyword));
+    }
+
+    public BookPage searchForReader(String keyword, String page) {
+        return bookDao.searchPage(normalizeKeyword(keyword), true, parsePage(page));
+    }
+
+    public BookPage searchForAdmin(String keyword, String page) {
+        return bookDao.searchPage(normalizeKeyword(keyword), false, parsePage(page));
+    }
+
+    private static long parsePage(String page) {
+        if (page == null) {
+            return 1;
+        }
+        if (page.matches("[0-9]+")) {
+            try {
+                long number = Long.parseLong(page);
+                if (number > 0) {
+                    return number;
+                }
+            } catch (NumberFormatException e) {
+                throw new ValidationException("页码过大", "page");
+            }
+        }
+        throw new ValidationException("页码必须是正整数", "page");
+    }
+
+    public Book requireBook(long bookId) {
+        Book book = bookDao.findById(bookId);
+        if (book == null) {
+            throw new NotFoundException(MSG_BOOK_NOT_FOUND);
+        }
+        return book;
+    }
+
+    public void create(BookForm form) {
+        String title = requiredText(form.getTitle(), "书名", MAX_TITLE_LENGTH, "title");
+        String author = requiredText(form.getAuthor(), "作者", MAX_AUTHOR_LENGTH, "author");
+        int totalCopies = parseTotalCopies(form.getTotalCopies());
+        int inserted = bookDao.insert(new Book(title, author, totalCopies));
+        if (inserted != 1) {
+            throw new DataAccessException("新增图书失败");
+        }
+    }
+
+    public void update(long bookId, BookForm form) {
+        requireBook(bookId);
+        String title = requiredText(form.getTitle(), "书名", MAX_TITLE_LENGTH, "title");
+        String author = requiredText(form.getAuthor(), "作者", MAX_AUTHOR_LENGTH, "author");
+        // 连接配置为 useAffectedRows=false：原值保存同样返回 1，返回 0 只可能是记录已不存在。
+        if (bookDao.updateMeta(bookId, title, author) != 1) {
+            throw new NotFoundException(MSG_BOOK_NOT_FOUND);
+        }
+    }
+
+    public void deactivate(long bookId) {
+        Book book = requireBook(bookId);
+        if (!book.isActive()) {
+            throw new BusinessException(MSG_ALREADY_INACTIVE);
+        }
+        if (bookDao.deactivate(bookId) != 1) {
+            throw new NotFoundException(MSG_BOOK_NOT_FOUND);
+        }
+    }
+
+    private static String normalizeKeyword(String rawKeyword) {
+        String keyword = rawKeyword == null ? "" : rawKeyword.trim();
+        if (keyword.length() > MAX_KEYWORD_LENGTH) {
+            throw new ValidationException("搜索关键词不能超过 " + MAX_KEYWORD_LENGTH + " 个字符", "q");
+        }
+        return keyword;
+    }
+
+    private static String requiredText(String raw, String label, int maxLength, String field) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty()) {
+            throw new ValidationException(label + "不能为空", field);
+        }
+        if (value.length() > maxLength) {
+            throw new ValidationException(label + "不能超过 " + maxLength + " 个字符", field);
+        }
+        return value;
+    }
+
+    private static int parseTotalCopies(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (!value.matches("[0-9]+")) {
+            throw new ValidationException("总册数必须是正整数", "totalCopies");
+        }
+        long parsed;
+        try {
+            parsed = Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            throw new ValidationException("总册数超出可用范围", "totalCopies");
+        }
+        if (parsed <= 0) {
+            throw new ValidationException("总册数必须大于 0", "totalCopies");
+        }
+        if (parsed > MAX_TOTAL_COPIES) {
+            throw new ValidationException("总册数不能超过 " + MAX_TOTAL_COPIES + " 册", "totalCopies");
+        }
+        return (int) parsed;
+    }
+}

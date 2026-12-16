@@ -4,6 +4,7 @@ import com.example.library.dto.BookForm;
 import com.example.library.exception.BusinessException;
 import com.example.library.exception.DataAccessException;
 import com.example.library.exception.NotFoundException;
+import com.example.library.exception.ValidationException;
 import com.example.library.filter.CsrfFilter;
 import com.example.library.service.BookService;
 import java.io.IOException;
@@ -33,7 +34,9 @@ public final class AdminBookSaveServlet extends BaseServlet {
         if (editing) {
             bookId = ServletSupport.parsePositiveLong(req.getParameter("bookId"));
             if (bookId == null) {
-                res.sendError(HttpServletResponse.SC_BAD_REQUEST, "bookId 必须是正整数");
+                clearFlash(req);
+                req.setAttribute("inputError", "图书编号必须是正整数，请重新选择图书。");
+                res.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return;
             }
             form.setBookId(String.valueOf(bookId));
@@ -47,14 +50,28 @@ public final class AdminBookSaveServlet extends BaseServlet {
             }
             flash(req, "success", editing ? "图书信息已更新" : "图书已新增，初始可借数等于总册数");
             res.sendRedirect(req.getContextPath() + "/admin/books");
-        } catch (com.example.library.exception.ValidationException e) {
+        } catch (ValidationException e) {
             HttpSession session = req.getSession();
             if (session.getAttribute("csrfToken") == null) {
                 CsrfFilter.renew(session);
             }
+            clearFlash(req);
+            res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            if (editing) {
+                // 编辑表单不提交总册数，校验失败时从数据库回填只读值，页面才不会被清空。
+                try {
+                    form.setTotalCopies(String.valueOf(service.requireBook(bookId).getTotalCopies()));
+                } catch (NotFoundException gone) {
+                    res.sendError(HttpServletResponse.SC_NOT_FOUND, gone.getMessage());
+                    return;
+                } catch (DataAccessException gone) {
+                    log("回填图书失败 bookId=" + bookId, gone);
+                    res.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    return;
+                }
+            }
             req.setAttribute("bookForm", form);
             req.setAttribute("errorMessage", e.getMessage());
-            res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             render(req, res, "admin/book-form");
         } catch (NotFoundException e) {
             res.sendError(HttpServletResponse.SC_NOT_FOUND, e.getMessage());

@@ -77,6 +77,15 @@
                                             <button class="link-button danger" type="submit">下架</button>
                                         </form>
                                     </c:if>
+                                    <form class="inline-form" method="post"
+                                          action="<c:url value='/admin/books/delete'/>"
+                                          onsubmit="return confirm('确认删除图书编号 ' + this.elements.bookId.value + '？删除后无法恢复。')">
+                                        <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>">
+                                        <input type="hidden" name="bookId" value="${book.id}">
+                                        <input type="hidden" name="q" value="<c:out value='${keyword}'/>">
+                                        <input type="hidden" name="page" value="${pageNumber}">
+                                        <button class="link-button danger" type="submit">删除</button>
+                                    </form>
                                 </div>
                             </td>
                         </tr>

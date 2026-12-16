@@ -95,6 +95,11 @@ public final class FakeLibrary {
         public boolean failNextIncrement;
         public boolean failNextInsertDeadlock;
         public boolean failNextLockDeadlock;
+        /** 模拟并发下架：另一请求先完成下架，本次条件更新影响 0 行。 */
+        public boolean deactivateRaceToInactive;
+        /** 模拟并发删除：另一请求先删除，本次条件更新影响 0 行。 */
+        public boolean deactivateRaceToDeleted;
+        public int deleteFailureCode;
 
         private boolean snapshotActive;
         private Map<Long, BookState> snapshotBooks;
@@ -260,11 +265,50 @@ public final class FakeLibrary {
         public int deactivate(long bookId) {
             db.ops.add("deactivate:" + bookId);
             BookState state = db.books.get(bookId);
+            if (db.deactivateRaceToInactive && state != null) {
+                db.deactivateRaceToInactive = false;
+                state.active = false;
+                return 0;
+            }
+            if (db.deactivateRaceToDeleted) {
+                db.deactivateRaceToDeleted = false;
+                db.books.remove(bookId);
+                return 0;
+            }
             if (state == null || !state.active) {
                 return 0;
             }
             state.active = false;
             return 1;
+        }
+
+        @Override
+        public long countBorrowHistory(long bookId) {
+            db.ops.add("countHistory:" + bookId);
+            long count = 0;
+            for (RecordState record : db.records) {
+                if (record.bookId == bookId) {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        @Override
+        public int deleteById(long bookId) {
+            db.ops.add("deleteBook:" + bookId);
+            if (db.deleteFailureCode != 0) {
+                throw new DataAccessException("删除图书失败", new SQLIntegrityConstraintViolationException(
+                        "simulated constraint", "23000", db.deleteFailureCode));
+            }
+            for (RecordState record : db.records) {
+                if (record.bookId == bookId) {
+                    // 对应 MySQL 外键 RESTRICT：仍有借阅记录指向该书时删除失败。
+                    throw new DataAccessException("Cannot delete or update a parent row",
+                            new SQLIntegrityConstraintViolationException("fk_borrow_book", "23000", 1451));
+                }
+            }
+            return db.books.remove(bookId) == null ? 0 : 1;
         }
 
         @Override

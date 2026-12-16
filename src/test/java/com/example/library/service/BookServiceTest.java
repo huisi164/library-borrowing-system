@@ -12,6 +12,8 @@ import com.example.library.exception.BusinessException;
 import com.example.library.exception.NotFoundException;
 import com.example.library.exception.ValidationException;
 import com.example.library.support.FakeLibrary;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -129,6 +131,91 @@ class BookServiceTest {
     @Test
     void deactivateMissingBookIsNotFound() {
         assertThrows(NotFoundException.class, () -> service.deactivate(99L));
+    }
+
+    @Test
+    void deactivateLosingTheRaceReportsAlreadyInactive() {
+        db.deactivateRaceToInactive = true;
+
+        BusinessException error = assertThrows(BusinessException.class, () -> service.deactivate(1L));
+
+        assertEquals(BookService.MSG_ALREADY_INACTIVE, error.getMessage());
+        assertFalse(db.books.get(1L).active);
+    }
+
+    @Test
+    void deactivateWhenRowVanishesIsNotFound() {
+        db.deactivateRaceToDeleted = true;
+
+        assertThrows(NotFoundException.class, () -> service.deactivate(1L));
+    }
+
+    @Test
+    void deleteRemovesBookWithoutHistory() {
+        db.addBook(20L, "可删图书", "B组", 1, 1);
+
+        service.delete(20L);
+
+        assertFalse(db.books.containsKey(20L));
+        assertTrue(db.ops.contains("deleteBook:20"));
+    }
+
+    @Test
+    void deleteRejectsBookWithBorrowHistory() {
+        db.addRecord(1L, 2L, 1L, LocalDateTime.of(2026, 12, 1, 9, 0), LocalDate.of(2026, 12, 15), null);
+
+        BusinessException error = assertThrows(BusinessException.class, () -> service.delete(1L));
+
+        assertEquals(BookService.MSG_HAS_BORROW_HISTORY, error.getMessage());
+        assertTrue(db.books.containsKey(1L));
+        assertFalse(db.ops.contains("deleteBook:1"));
+    }
+
+    @Test
+    void titleAuthorAndStockAcceptExactLimits() {
+        service.create(form("书".repeat(200), "名".repeat(100), "10000"));
+        assertEquals(10000, db.books.get(db.nextBookId - 1).available);
+        assertThrows(ValidationException.class, () -> service.create(form("书", "名".repeat(101), "1")));
+        assertThrows(ValidationException.class, () -> service.create(form("书", "　", "1")));
+    }
+
+    @Test
+    void deletionRaceReportsOnlyForeignKeyRestrictionsAsHistory() {
+        db.deleteFailureCode = 1451;
+        BusinessException conflict = assertThrows(BusinessException.class, () -> service.delete(1L));
+        assertEquals(BookService.MSG_HAS_BORROW_HISTORY, conflict.getMessage());
+        db.deleteFailureCode = 1062;
+        assertThrows(com.example.library.exception.DataAccessException.class, () -> service.delete(1L));
+        assertTrue(db.books.containsKey(1L));
+    }
+
+    @Test
+    void deleteMissingBookIsNotFound() {
+        assertThrows(NotFoundException.class, () -> service.delete(99L));
+    }
+
+    @Test
+    void fullWidthSpacesAreTreatedAsBlankOrTrimmed() {
+        ValidationException error = assertThrows(ValidationException.class,
+                () -> service.create(form("\u3000\u3000", "刘慈欣", "1")));
+        assertEquals("title", error.getField());
+
+        service.create(form("\u3000全角空格书\u3000", "\u3000刘慈欣\u3000", "1"));
+        FakeLibrary.BookState created = db.books.get(db.nextBookId - 1);
+        assertEquals("全角空格书", created.title);
+        assertEquals("刘慈欣", created.author);
+
+        // 全角空格关键词去空白后为空，等同于不过滤，读者仍能看到全部在架图书（原有 2 本 + 本次新增 1 本）。
+        assertEquals(3, service.searchForReader("\u3000").size());
+    }
+
+    @Test
+    void totalCopiesRejectsNegativeDecimalOverflowAndUpperBound() {
+        for (String raw : List.of("-1", "1.5", "10001", "99999999999999999999")) {
+            ValidationException error = assertThrows(ValidationException.class,
+                    () -> service.create(form("边界书", "刘慈欣", raw)));
+            assertEquals("totalCopies", error.getField());
+        }
     }
 
     @Test

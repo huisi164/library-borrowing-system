@@ -22,6 +22,8 @@ public final class BookService {
 
     public static final String MSG_BOOK_NOT_FOUND = "图书不存在";
     public static final String MSG_ALREADY_INACTIVE = "该图书已下架，无需重复操作";
+    public static final String MSG_HAS_BORROW_HISTORY = "该书存在借阅记录，无法删除，可改为下架";
+    public static final String MSG_DEACTIVATE_CONFLICT = "操作冲突，请刷新后重试";
 
     private final BookDao bookDao;
 
@@ -100,12 +102,54 @@ public final class BookService {
             throw new BusinessException(MSG_ALREADY_INACTIVE);
         }
         if (bookDao.deactivate(bookId) != 1) {
-            throw new NotFoundException(MSG_BOOK_NOT_FOUND);
+            // 影响 0 行说明状态在本次判断之后被其他请求改写，或记录刚被删除，重新查库再给提示。
+            Book current = bookDao.findById(bookId);
+            if (current == null) {
+                throw new NotFoundException(MSG_BOOK_NOT_FOUND);
+            }
+            if (!current.isActive()) {
+                throw new BusinessException(MSG_ALREADY_INACTIVE);
+            }
+            throw new BusinessException(MSG_DEACTIVATE_CONFLICT);
         }
     }
 
+    /**
+     * 物理删除图书：只允许删除没有任何借阅历史的图书。
+     * 先查历史给出友好提示，再以 DELETE 兜底；并发借出触发外键 RESTRICT 时同样翻译成提示。
+     */
+    public void delete(long bookId) {
+        requireBook(bookId);
+        if (bookDao.countBorrowHistory(bookId) > 0) {
+            throw new BusinessException(MSG_HAS_BORROW_HISTORY);
+        }
+        try {
+            if (bookDao.deleteById(bookId) != 1) {
+                throw new NotFoundException(MSG_BOOK_NOT_FOUND);
+            }
+        } catch (DataAccessException e) {
+            if (isForeignKeyViolation(e)) {
+                throw new BusinessException(MSG_HAS_BORROW_HISTORY);
+            }
+            throw e;
+        }
+    }
+
+    /** MySQL 外键限制（1451）说明删除瞬间还有借阅记录指向这本图书。 */
+    private static boolean isForeignKeyViolation(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            if (current instanceof java.sql.SQLException sql && sql.getErrorCode() == 1451) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
     private static String normalizeKeyword(String rawKeyword) {
-        String keyword = rawKeyword == null ? "" : rawKeyword.trim();
+        // strip() 按 Unicode 空白处理，能去掉全角空格（U+3000），trim() 只处理码位 ≤ 0x20 的字符。
+        String keyword = rawKeyword == null ? "" : rawKeyword.strip();
         if (keyword.length() > MAX_KEYWORD_LENGTH) {
             throw new ValidationException("搜索关键词不能超过 " + MAX_KEYWORD_LENGTH + " 个字符", "q");
         }
@@ -113,8 +157,8 @@ public final class BookService {
     }
 
     private static String requiredText(String raw, String label, int maxLength, String field) {
-        String value = raw == null ? "" : raw.trim();
-        if (value.isEmpty()) {
+        String value = raw == null ? "" : raw.strip();
+        if (value.isBlank()) {
             throw new ValidationException(label + "不能为空", field);
         }
         if (value.length() > maxLength) {
@@ -124,7 +168,7 @@ public final class BookService {
     }
 
     private static int parseTotalCopies(String raw) {
-        String value = raw == null ? "" : raw.trim();
+        String value = raw == null ? "" : raw.strip();
         if (!value.matches("[0-9]+")) {
             throw new ValidationException("总册数必须是正整数", "totalCopies");
         }

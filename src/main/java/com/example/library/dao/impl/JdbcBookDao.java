@@ -37,6 +37,10 @@ public final class JdbcBookDao implements BookDao {
                     + "VALUES (?, ?, ?, ?, 1)";
     private static final String UPDATE_META = "UPDATE books SET title = ?, author = ? WHERE id = ?";
     private static final String DEACTIVATE = "UPDATE books SET is_active = 0 WHERE id = ? AND is_active = 1";
+    private static final String COUNT_BORROW_HISTORY =
+            "SELECT (SELECT COUNT(*) FROM borrow_records WHERE book_id = ?) "
+                    + "+ (SELECT COUNT(*) FROM borrow_record_archive WHERE book_id = ?)";
+    private static final String DELETE_BY_ID = "DELETE FROM books WHERE id = ?";
 
     @Override
     public Book findById(long bookId) {
@@ -131,6 +135,31 @@ public final class JdbcBookDao implements BookDao {
             return ps.executeUpdate();
         } catch (SQLException e) {
             throw new DataAccessException("下架图书失败", e);
+        }
+    }
+
+    @Override
+    public long countBorrowHistory(long bookId) {
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(COUNT_BORROW_HISTORY)) {
+            ps.setLong(1, bookId);
+            ps.setLong(2, bookId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("查询借阅历史失败", e);
+        }
+    }
+
+    @Override
+    public int deleteById(long bookId) {
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(DELETE_BY_ID)) {
+            ps.setLong(1, bookId);
+            return ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("删除图书失败", e);
         }
     }
 

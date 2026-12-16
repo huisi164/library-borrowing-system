@@ -3,7 +3,7 @@ param([string]$Base = "http://127.0.0.1:8080/library")
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $ErrorActionPreference = "Stop"
 $script:results = New-Object System.Collections.ArrayList
-$run = Get-Date -Format "MMddHHmmss"
+$run = Get-Date -Format "MMddHHmmssfff"
 $bookTitle = "测试书$run"
 
 function New-Client {
@@ -36,6 +36,28 @@ function Csrf($html) {
 
 function Q($text) { return [uri]::EscapeDataString($text) }
 
+# 在同一个结果行中定位真实书名和操作 ID，避免搜索框回显造成误判。
+function Get-BookRow($response, $title) {
+    if ($response.Status -ne 200) { throw "检索失败 HTTP $($response.Status)" }
+    $cell = '<td>' + [Net.WebUtility]::HtmlEncode($title) + '</td>'
+    $rows = @([regex]::Matches($response.Body, '(?s)<tr>.*?</tr>') |
+        Where-Object { $_.Value.Contains($cell) })
+    if ($rows.Count -ne 1) { throw "书名 $title 应唯一，实际命中 $($rows.Count) 行" }
+    return $rows[0].Value
+}
+
+function Get-BookId($row) {
+    $matchId = [regex]::Match($row, 'name="bookId"\s+value="(\d+)"')
+    if (!$matchId.Success) { throw "结果行缺少图书编号" }
+    return $matchId.Groups[1].Value
+}
+
+function Test-BookStock($row, $id, $total, $available) {
+    $cells = [regex]::Matches($row, '<td>(\d+)</td>')
+    return (Get-BookId $row) -eq $id -and $cells.Count -eq 2 -and
+        $cells[0].Groups[1].Value -eq "$total" -and $cells[1].Groups[1].Value -eq "$available"
+}
+
 function Note($name, $ok, $detail) {
     [void]$script:results.Add([pscustomobject]@{ 场景 = $name; 结果 = $(if ($ok) { "通过" } else { "失败" }); 详情 = $detail })
     $flag = if ($ok) { "PASS" } else { "FAIL" }
@@ -61,9 +83,9 @@ $tok = Csrf $list.Body
 
 $c = Req $admin "$BASE/admin/books/create" "POST" @{ title = "  $bookTitle  "; author = " B组 "; totalCopies = "1"; csrfToken = $tok }
 $l2 = Req $admin ("$BASE/admin/books?q=" + (Q $bookTitle))
-$m = [regex]::Match($l2.Body, '/admin/books/edit\?bookId=(\d+)')
-$newId = if ($m.Success) { $m.Groups[1].Value } else { "" }
-$rowOk = $l2.Body.Contains($bookTitle) -and $l2.Body -match ">1<"
+$newRow = Get-BookRow $l2 $bookTitle
+$newId = Get-BookId $newRow
+$rowOk = Test-BookStock $newRow $newId 1 1
 Note "新增图书，初始可借=总册数" (($c.Status -eq 302) -and $rowOk) "status=$($c.Status) bookId=$newId 行数据正确=$rowOk"
 
 # ============ 读者 ============
@@ -74,12 +96,22 @@ $rl = Req $reader "$BASE/login" "POST" @{ username = "reader1"; password = "read
 Note "读者登录" (($rl.Status -eq 302) -and $rl.Location -match "/books") "status=$($rl.Status) location=$($rl.Location)"
 
 $s = Req $reader ("$BASE/books?q=" + (Q $bookTitle))
-Note "读者中文检索命中新书" (($s.Status -eq 200) -and $s.Body.Contains($bookTitle)) "status=$($s.Status)"
+Note "读者中文检索命中新书" ((Get-BookId (Get-BookRow $s $bookTitle)) -eq $newId) "bookId=$newId"
 $rtok = Csrf $s.Body
 
 $loan = Req $reader "$BASE/loans/borrow" "POST" @{ bookId = $newId; csrfToken = $rtok }
 $after = Req $reader ("$BASE/books?q=" + (Q $bookTitle))
-Note "借出后库存 1 → 0，按钮变暂无可借" (($loan.Status -eq 302) -and $after.Body.Contains("暂无可借")) "status=$($loan.Status) 暂无可借=$($after.Body.Contains('暂无可借'))"
+$borrowed = Get-BookRow $after $bookTitle
+Note "借出后库存 1 → 0，按钮变暂无可借" ($loan.Status -eq 302 -and $borrowed.Contains("暂无可借") -and $borrowed -match '<td>0</td>\s*<td>1</td>') "bookId=$newId"
+
+function Test-HistoryProtection($state) {
+    $attempt = Req $admin "$BASE/admin/books/delete" POST @{ bookId=$newId; csrfToken=$tok }
+    $result = Req $admin ("$BASE/admin/books?q=" + (Q $bookTitle))
+    $exists = (Get-BookId (Get-BookRow $result $bookTitle)) -eq $newId
+    Note "$state 图书禁止删除" ($attempt.Status -eq 302 -and $exists -and
+        $result.Body.Contains('该书存在借阅记录，无法删除，可改为下架')) "bookId=$newId"
+}
+Test-HistoryProtection '在借'
 
 # ============ 下架 ============
 $a2 = Req $admin ("$BASE/admin/books?q=" + (Q $bookTitle))
@@ -106,7 +138,8 @@ $recId = $mrec.Groups[1].Value
 $ltok = Csrf $lp2.Body
 $ret = Req $admin "$BASE/admin/loans/return" "POST" @{ recordId = $recId; csrfToken = $ltok }
 $l5 = Req $admin ("$BASE/admin/books?q=" + (Q $bookTitle))
-$stockOk = $l5.Body -match "<td>1</td>\s*<td>1</td>"
+$stockOk = Test-BookStock (Get-BookRow $l5 $bookTitle) $newId 1 1
+Test-HistoryProtection '已归还'
 Note "已下架图书仍可归还，库存 0 → 1" (($ret.Status -eq 302) -and $stockOk) "recordId=$recId status=$($ret.Status) 库存回到1=$stockOk"
 
 # ============ 字面匹配 % _ ! ============
@@ -121,7 +154,7 @@ foreach ($sp in $specials) {
     $cc = Req $admin "$BASE/admin/books/create" "POST" @{ title = $sp.title; author = "B组"; totalCopies = "1"; csrfToken = $tk }
     $f = Req $admin ("$BASE/admin/books?q=" + (Q $sp.query))
     $rows = ([regex]::Matches($f.Body, "<tr>")).Count - 1
-    $hit = $f.Body.Contains($sp.title)
+    $hit = (Get-BookRow $f $sp.title).Contains("<td>$($sp.title)</td>")
     Note ("字面匹配 " + $sp.label) (($cc.Status -eq 302) -and $hit -and ($rows -eq 1)) "命中行数=$rows"
 }
 
@@ -147,6 +180,104 @@ Note "编辑不存在的图书返回 404" ($nf.Status -eq 404) "status=$($nf.Sta
 $fb = Req $reader "$BASE/admin/books"
 Note "读者访问管理端返回 403" ($fb.Status -eq 403) "status=$($fb.Status)"
 
+# 无历史图书的编辑、权限与真正删除
+$temporary = "待删图书$run"
+$created = Req $admin "$BASE/admin/books/create" POST @{title=$temporary; author='临时作者'; totalCopies=2; csrfToken=$tok}
+$tempPage = Req $admin ("$BASE/admin/books?q=" + (Q $temporary))
+$tempId = Get-BookId (Get-BookRow $tempPage $temporary)
+$editedTitle = "修订图书$run"
+$changed = Req $admin "$BASE/admin/books/update" POST @{
+    bookId=$tempId; title=$editedTitle; author='修订作者'; totalCopies=999; availableCopies=999; csrfToken=$tok
+}
+$badEdit = Req $admin "$BASE/admin/books/update" POST @{
+    bookId=$tempId; title='　'; author='保留作者'; totalCopies=999; csrfToken=$tok
+}
+$edited = Req $admin ("$BASE/admin/books?q=" + (Q $editedTitle))
+$editedRow = Get-BookRow $edited $editedTitle
+Note '编辑忽略伪造库存' ($created.Status -eq 302 -and $changed.Status -eq 302 -and
+    $editedRow.Contains('<td>修订作者</td>') -and (Test-BookStock $editedRow $tempId 2 2)) "bookId=$tempId"
+Note '空书名回填总册数及输入，清除旧提示' ($badEdit.Status -eq 400 -and
+    $badEdit.Body.Contains('书名不能为空') -and $badEdit.Body.Contains('保留作者') -and
+    $badEdit.Body -match '总册数[为：]\s*2\s*册' -and !$edited.Body.Contains('图书信息已更新')) "status=$($badEdit.Status)"
+$deleteUrl = "$BASE/admin/books/delete"
+$getDelete = Req $admin ("${deleteUrl}?bookId=$tempId")
+$noToken = Req $admin $deleteUrl POST @{bookId=$tempId}
+$wrongToken = Req $admin $deleteUrl POST @{bookId=$tempId; csrfToken='invalid'}
+$forbidden = Req $reader $deleteUrl POST @{bookId=$tempId; csrfToken=$rtok}
+Note 'GET 删除被拒绝' ($getDelete.Status -eq 405) "status=$($getDelete.Status)"
+Note '缺失或错误令牌被拒绝' ($noToken.Status -eq 403 -and $wrongToken.Status -eq 403) "status=$($noToken.Status)/$($wrongToken.Status)"
+Note '读者越权删除被拒绝' ($forbidden.Status -eq 403) "status=$($forbidden.Status)"
+foreach ($badId in '0','-1','abc','9223372036854775808') {
+    $invalid = Req $admin $deleteUrl POST @{bookId=$badId; csrfToken=$tok}
+    Note "非法编号 $badId" ($invalid.Status -eq 400 -and $invalid.Body.Contains('图书编号')) "status=$($invalid.Status)"
+}
+$deleted = Req $admin $deleteUrl POST @{bookId=$tempId; csrfToken=$tok}
+$gone = Req $admin ("$BASE/admin/books?q=" + (Q $editedTitle))
+$goneReader = Req $reader ("$BASE/books?q=" + (Q $editedTitle))
+$repeat = Req $admin $deleteUrl POST @{bookId=$tempId; csrfToken=$tok}
+Note '真实删除后两端无结果，再删返回 404' ($deleted.Status -eq 302 -and $repeat.Status -eq 404 -and
+    $gone.Body.Contains('图书已删除') -and $gone.Body.Contains('没有符合条件的图书') -and
+    $goneReader.Body.Contains('没有符合条件的在架图书')) "bookId=$tempId"
+foreach ($number in '-1','1.5','10001','99999999999999999999') {
+    $invalid = Req $admin "$BASE/admin/books/create" POST @{
+        title="非法册数$run"; author='B组'; totalCopies=$number; csrfToken=$tok
+    }
+    Note "非法册数 $number" ($invalid.Status -eq 400 -and $invalid.Body.Contains('总册数')) "status=$($invalid.Status)"
+}
+$absent = Req $admin ("$BASE/admin/books?q=" + (Q "非法册数$run"))
+Note '非法样本未入库' ($absent.Body.Contains('没有符合条件的图书')) "status=$($absent.Status)"
+foreach ($badPage in '0','-1','abc','1.2','9223372036854775808') {
+    $invalid = Req $reader "$BASE/books?page=$badPage"
+    Note "非法页码 $badPage" ($invalid.Status -eq 400 -and $invalid.Body.Contains('页码')) "status=$($invalid.Status)"
+}
+# 创建唯一批次，逐页对比完整书名序列，防止总数正确但跨页重复。
+$authorKey = "中文作者$run"
+$titleKey = "分页书目$run"
+$titles = foreach ($n in 1..12) {
+    $title = "$titleKey 第$n 卷"
+    $added = Req $admin "$BASE/admin/books/create" POST @{
+        title=$title; author=$authorKey; totalCopies=1; csrfToken=$tok
+    }
+    if ($added.Status -ne 302) { throw "分页样本新增失败 $title" }
+    $title
+}
+$noise = Req $admin "$BASE/admin/books/create" POST @{
+    title="干扰项$run"; author='其他作者'; totalCopies=1; csrfToken=$tok
+}
+if ($noise.Status -ne 302) { throw "干扰项新增失败" }
+$allBooks = Req $admin ("$BASE/admin/books?q=" + (Q $authorKey))
+$lastId = Get-BookId (Get-BookRow $allBooks $titles[11])
+$hidden = Req $admin "$BASE/admin/books/deactivate" POST @{bookId=$lastId; csrfToken=$tok}
+if ($hidden.Status -ne 302) { throw "分页样本下架失败" }
+foreach ($role in @(
+    @{ client=$admin; path='/admin/books'; count=12 },
+    @{ client=$reader; path='/books'; count=11 }
+)) {
+    foreach ($keyword in $authorKey, $titleKey) {
+        $url = $Base + $role.path + '?q=' + (Q $keyword)
+        $first = Req $role.client $url
+        $nextLink = [regex]::Match($first.Body, 'rel="next" href="([^"]+)"')
+        if (!$nextLink.Success) { throw "缺少下一页 $url" }
+        $nextPath = [Net.WebUtility]::HtmlDecode($nextLink.Groups[1].Value)
+        $nextUri = [uri]::new([uri]$Base, $nextPath)
+        if ($nextUri.Authority -ne ([uri]$Base).Authority) { throw "翻页地址异常" }
+        $second = Req $role.client $nextUri.AbsoluteUri
+        $firstTitles = [regex]::Matches($first.Body, '(?s)<tr>\s*<td>([^<]+)</td>')
+        $secondTitles = [regex]::Matches($second.Body, '(?s)<tr>\s*<td>([^<]+)</td>')
+        $actual = @($firstTitles + $secondTitles | ForEach-Object { $_.Groups[1].Value })
+        $expected = $titles[($role.count - 1)..0]
+        $ok = $first.Status -eq 200 -and $second.Status -eq 200 -and
+            $firstTitles.Count -eq 10 -and ($actual -join '|') -eq ($expected -join '|') -and
+            [Net.WebUtility]::UrlDecode($nextUri.Query).Contains("q=$keyword&") -and
+            $second.Body.Contains("共 $($role.count) 本") -and !$second.Body.Contains('rel="next"')
+        Note "$($role.path) 条件分页 $keyword" $ok "10+$($secondTitles.Count)"
+    }
+}
+$logout = Req $reader "$BASE/logout" POST @{csrfToken=$rtok}
+$again = Req $reader "$BASE/books"
+$expired = Req $reader "$BASE/loans/borrow" POST @{bookId=$newId; csrfToken=$rtok}
+Note '退出后拦截旧页面和过期表单' ($logout.Status -eq 302 -and $again.Location -match '/login' -and
+    $expired.Location -match 'login\?expired=1') "GET=$($again.Status) POST=$($expired.Status)"
 $anon = New-Client
 $ar = Req $anon "$BASE/books"
 Note "未登录访问 /books 跳登录页" (($ar.Status -eq 302) -and $ar.Location -match "/login") "status=$($ar.Status) location=$($ar.Location)"

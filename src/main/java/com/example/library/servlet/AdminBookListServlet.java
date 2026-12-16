@@ -27,7 +27,9 @@ public final class AdminBookListServlet extends BaseServlet {
         try {
             page = service.searchForAdmin(keyword, req.getParameter("page"));
         } catch (ValidationException e) {
-            res.sendError(HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
+            clearFlash(req);
+            req.setAttribute("inputError", e.getMessage());
+            res.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return;
         } catch (DataAccessException e) {
             log("管理员检索图书失败 keyword=" + keyword, e);
@@ -42,7 +44,7 @@ public final class AdminBookListServlet extends BaseServlet {
         req.setAttribute("pageNumber", page.number());
         req.setAttribute("totalPages", page.pages());
         req.setAttribute("bookListPath", "/admin/books");
-        req.setAttribute("keyword", keyword == null ? "" : keyword.trim());
+        req.setAttribute("keyword", keyword == null ? "" : keyword.strip());
         moveFlash(req);
         render(req, res, "admin/books");
     }

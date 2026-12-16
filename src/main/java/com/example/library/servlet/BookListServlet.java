@@ -24,7 +24,9 @@ public final class BookListServlet extends BaseServlet {
         try {
             page = service.searchForReader(keyword, req.getParameter("page"));
         } catch (ValidationException e) {
-            res.sendError(HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
+            clearFlash(req);
+            req.setAttribute("inputError", e.getMessage());
+            res.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return;
         } catch (DataAccessException e) {
             log("检索图书失败 keyword=" + keyword, e);
@@ -39,7 +41,7 @@ public final class BookListServlet extends BaseServlet {
         req.setAttribute("pageNumber", page.number());
         req.setAttribute("totalPages", page.pages());
         req.setAttribute("bookListPath", "/books");
-        req.setAttribute("keyword", keyword == null ? "" : keyword.trim());
+        req.setAttribute("keyword", keyword == null ? "" : keyword.strip());
         moveFlash(req);
         render(req, res, "reader/books");
     }

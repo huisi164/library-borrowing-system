@@ -35,7 +35,9 @@ public final class AdminBookFormServlet extends BaseServlet {
         }
         Long bookId = ServletSupport.parsePositiveLong(req.getParameter("bookId"));
         if (bookId == null) {
-            res.sendError(HttpServletResponse.SC_BAD_REQUEST, "bookId 必须是正整数");
+            clearFlash(req);
+            req.setAttribute("inputError", "图书编号必须是正整数，请重新选择图书。");
+            res.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return;
         }
         try {

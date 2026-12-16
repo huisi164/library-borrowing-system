@@ -34,4 +34,13 @@ public interface BookDao {
 
     /** 下架图书：is_active 置为 0，返回影响行数。 */
     int deactivate(long bookId);
+
+    /** 统计在借、已归还及已归档的借阅记录。 */
+    long countBorrowHistory(long bookId);
+
+    /**
+     * 物理删除图书，返回影响行数。
+     * 业务表与归档表的 RESTRICT 外键防止并发借阅时误删。
+     */
+    int deleteById(long bookId);
 }

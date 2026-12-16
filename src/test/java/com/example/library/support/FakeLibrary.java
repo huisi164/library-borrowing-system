@@ -18,10 +18,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
- * 单元测试用的内存替身：模拟图书库存、借阅记录以及连接事务的提交/回滚。
+ * 单元测试用的内存替身：模拟图书库存、借阅记录、归档表以及连接事务的提交/回滚。
  * 仅在 src/test/java 中使用，不进入正式构件。
  */
 public final class FakeLibrary {
@@ -59,7 +60,7 @@ public final class FakeLibrary {
         public final long userId;
         public final long bookId;
         public final LocalDateTime borrowedAt;
-        public final LocalDate dueDate;
+        public LocalDate dueDate;
         public LocalDateTime returnedAt;
 
         RecordState(long id, long userId, long bookId, LocalDateTime borrowedAt, LocalDate dueDate, LocalDateTime returnedAt) {
@@ -76,21 +77,50 @@ public final class FakeLibrary {
         }
     }
 
+    public static final class ArchiveState {
+        public final long recordId;
+        public final long userId;
+        public final long bookId;
+        public final LocalDateTime borrowedAt;
+        public final LocalDate dueDate;
+        public final LocalDateTime returnedAt;
+        public final LocalDateTime deletedAt;
+
+        ArchiveState(long recordId, long userId, long bookId, LocalDateTime borrowedAt,
+                     LocalDate dueDate, LocalDateTime returnedAt, LocalDateTime deletedAt) {
+            this.recordId = recordId;
+            this.userId = userId;
+            this.bookId = bookId;
+            this.borrowedAt = borrowedAt;
+            this.dueDate = dueDate;
+            this.returnedAt = returnedAt;
+            this.deletedAt = deletedAt;
+        }
+    }
+
     public static final class Database {
         public final Map<Long, BookState> books = new LinkedHashMap<>();
         public final Map<Long, String> usernames = new LinkedHashMap<>();
         public final List<RecordState> records = new ArrayList<>();
+        public final Map<Long, ArchiveState> archives = new LinkedHashMap<>();
         public final List<String> ops = new ArrayList<>();
         public final Stats stats = new Stats();
         public long nextRecordId = 1L;
 
         public boolean failNextIncrement;
         public boolean failNextInsertDeadlock;
+        public boolean failNextInsertOtherDuplicate;
         public boolean failNextLockDeadlock;
+        public boolean failNextArchive;
+        public boolean failNextDelete;
+        public boolean failNextCommit;
+        public boolean failNextRollback;
+        public boolean simulateReturnBeforeUpdateDueDate;
 
         private boolean snapshotActive;
         private Map<Long, BookState> snapshotBooks;
         private List<RecordState> snapshotRecords;
+        private Map<Long, ArchiveState> snapshotArchives;
         private long snapshotNextRecordId;
 
         public BookState addBook(long id, String title, String author, int total, int available) {
@@ -132,6 +162,24 @@ public final class FakeLibrary {
             return count;
         }
 
+        /**
+         * 模拟另一个已提交事务在编辑与归还竞争时先完成归还：
+         * 同时改写当前记录和回滚快照，使本事务回滚后仍保留这次外部的归还结果。
+         */
+        void applyConcurrentReturn(long recordId, LocalDateTime when) {
+            RecordState current = record(recordId);
+            if (current != null && current.returnedAt == null) {
+                current.returnedAt = when;
+            }
+            if (snapshotRecords != null) {
+                for (RecordState snapshot : snapshotRecords) {
+                    if (snapshot.id == recordId && snapshot.returnedAt == null) {
+                        snapshot.returnedAt = when;
+                    }
+                }
+            }
+        }
+
         void begin() {
             ops.add("begin");
             if (!snapshotActive) {
@@ -143,6 +191,10 @@ public final class FakeLibrary {
                 for (RecordState record : records) {
                     snapshotRecords.add(record.copy());
                 }
+                snapshotArchives = new LinkedHashMap<>();
+                for (Map.Entry<Long, ArchiveState> entry : archives.entrySet()) {
+                    snapshotArchives.put(entry.getKey(), entry.getValue());
+                }
                 snapshotNextRecordId = nextRecordId;
                 snapshotActive = true;
             }
@@ -151,9 +203,7 @@ public final class FakeLibrary {
         void commit() {
             ops.add("commit");
             stats.commits++;
-            snapshotActive = false;
-            snapshotBooks = null;
-            snapshotRecords = null;
+            clearSnapshot();
         }
 
         void rollback() {
@@ -164,11 +214,18 @@ public final class FakeLibrary {
                 books.putAll(snapshotBooks);
                 records.clear();
                 records.addAll(snapshotRecords);
+                archives.clear();
+                archives.putAll(snapshotArchives);
                 nextRecordId = snapshotNextRecordId;
-                snapshotActive = false;
-                snapshotBooks = null;
-                snapshotRecords = null;
+                clearSnapshot();
             }
+        }
+
+        private void clearSnapshot() {
+            snapshotActive = false;
+            snapshotBooks = null;
+            snapshotRecords = null;
+            snapshotArchives = null;
         }
     }
 
@@ -240,11 +297,18 @@ public final class FakeLibrary {
                 db.failNextInsertDeadlock = false;
                 throw deadlock();
             }
+            if (db.failNextInsertOtherDuplicate) {
+                db.failNextInsertOtherDuplicate = false;
+                throw new DataAccessException("Duplicate entry '1' for key 'PRIMARY'",
+                        new SQLIntegrityConstraintViolationException(
+                                "Duplicate entry '1' for key 'PRIMARY'", "23000", 1062));
+            }
             for (RecordState existing : db.records) {
                 if (existing.userId == record.getUserId() && existing.bookId == record.getBookId()
                         && existing.returnedAt == null) {
-                    throw new DataAccessException("Duplicate entry for key uk_borrow_active_book",
-                            new SQLIntegrityConstraintViolationException("Duplicate entry", "23000", 1062));
+                    throw new DataAccessException("Duplicate entry for key 'borrow_records.uk_borrow_active_book'",
+                            new SQLIntegrityConstraintViolationException(
+                                    "Duplicate entry for key 'borrow_records.uk_borrow_active_book'", "23000", 1062));
                 }
             }
             long id = db.nextRecordId++;
@@ -273,25 +337,153 @@ public final class FakeLibrary {
         }
 
         @Override
-        public List<BorrowRecordRow> findByUser(long userId) {
+        public BorrowRecord findById(Connection conn, long recordId) {
+            db.ops.add("findRecord:" + recordId);
+            return toEntity(db.record(recordId));
+        }
+
+        @Override
+        public BorrowRecord lockById(Connection conn, long recordId) {
+            db.ops.add("lockRecord:" + recordId);
+            return toEntity(db.record(recordId));
+        }
+
+        @Override
+        public int updateDueDate(Connection conn, long recordId, LocalDate dueDate) {
+            db.ops.add("updateDueDate:" + recordId + ":" + dueDate);
+            if (db.simulateReturnBeforeUpdateDueDate) {
+                db.simulateReturnBeforeUpdateDueDate = false;
+                db.applyConcurrentReturn(recordId, LocalDateTime.of(2026, 12, 15, 13, 0));
+                return 0;
+            }
+            RecordState record = db.record(recordId);
+            if (record == null || record.returnedAt != null) {
+                return 0;
+            }
+            record.dueDate = dueDate;
+            return 1;
+        }
+
+        @Override
+        public int archive(Connection conn, BorrowRecord record, LocalDateTime deletedAt) {
+            db.ops.add("archive:" + record.getId());
+            if (db.failNextArchive) {
+                db.failNextArchive = false;
+                return 0;
+            }
+            if (db.archives.containsKey(record.getId())) {
+                throw new DataAccessException("Duplicate entry '" + record.getId() + "' for key 'PRIMARY'",
+                        new SQLIntegrityConstraintViolationException(
+                                "Duplicate entry '" + record.getId() + "' for key 'PRIMARY'", "23000", 1062));
+            }
+            db.archives.put(record.getId(), new ArchiveState(record.getId(), record.getUserId(), record.getBookId(),
+                    record.getBorrowedAt(), record.getDueDate(), record.getReturnedAt(), deletedAt));
+            return 1;
+        }
+
+        @Override
+        public int deleteReturned(Connection conn, long recordId) {
+            db.ops.add("delete:" + recordId);
+            if (db.failNextDelete) {
+                db.failNextDelete = false;
+                return 0;
+            }
+            RecordState record = db.record(recordId);
+            if (record == null || record.returnedAt == null) {
+                return 0;
+            }
+            db.records.remove(record);
+            return 1;
+        }
+
+        @Override
+        public BorrowRecordRow findRowById(long recordId) {
+            RecordState record = db.record(recordId);
+            return record == null ? null : toRow(record);
+        }
+
+        @Override
+        public long countForReader(long userId, String keyword, String status, LocalDate today) {
+            return filterRows(userId, false, keyword, status, today).size();
+        }
+
+        @Override
+        public List<BorrowRecordRow> findPageForReader(long userId, String keyword, String status, LocalDate today,
+                                                       long offset, int limit) {
+            return slice(filterRows(userId, false, keyword, status, today), offset, limit);
+        }
+
+        @Override
+        public long countForAdmin(String keyword, String status, LocalDate today) {
+            return filterRows(null, true, keyword, status, today).size();
+        }
+
+        @Override
+        public List<BorrowRecordRow> findPageForAdmin(String keyword, String status, LocalDate today,
+                                                      long offset, int limit) {
+            return slice(filterRows(null, true, keyword, status, today), offset, limit);
+        }
+
+        private List<BorrowRecordRow> filterRows(Long userId, boolean adminKeyword, String keyword,
+                                                 String status, LocalDate today) {
+            String effectiveStatus = status == null ? "all" : status;
+            String effectiveKeyword = keyword == null ? "" : keyword;
             List<BorrowRecordRow> rows = new ArrayList<>();
             for (RecordState record : db.records) {
-                if (record.userId == userId) {
-                    rows.add(toRow(record));
+                if (userId != null && record.userId != userId) {
+                    continue;
                 }
+                String title = bookTitle(record.bookId);
+                String username = db.usernames.get(record.userId);
+                if (!effectiveKeyword.isEmpty()) {
+                    boolean matches = adminKeyword
+                            ? containsIgnoreCase(username, effectiveKeyword) || containsIgnoreCase(title, effectiveKeyword)
+                            : containsIgnoreCase(title, effectiveKeyword);
+                    if (!matches) {
+                        continue;
+                    }
+                }
+                if (!matchesStatus(record, effectiveStatus, today)) {
+                    continue;
+                }
+                rows.add(toRow(record));
             }
             sort(rows);
             return rows;
         }
 
-        @Override
-        public List<BorrowRecordRow> findAll() {
-            List<BorrowRecordRow> rows = new ArrayList<>();
-            for (RecordState record : db.records) {
-                rows.add(toRow(record));
+        private static boolean matchesStatus(RecordState record, String status, LocalDate today) {
+            switch (status) {
+                case "all":
+                    return true;
+                case "returned":
+                    return record.returnedAt != null;
+                case "active":
+                    return record.returnedAt == null && !today.isAfter(record.dueDate);
+                case "overdue":
+                    return record.returnedAt == null && today.isAfter(record.dueDate);
+                default:
+                    throw new IllegalArgumentException("未知状态筛选：" + status);
             }
-            sort(rows);
-            return rows;
+        }
+
+        /** 对应 SQL 的按字面匹配：% _ ! 不做通配，仅做大小写不敏感包含判断。 */
+        private static boolean containsIgnoreCase(String value, String keyword) {
+            return value != null && value.toLowerCase(Locale.ROOT).contains(keyword.toLowerCase(Locale.ROOT));
+        }
+
+        private static List<BorrowRecordRow> slice(List<BorrowRecordRow> rows, long offset, int limit) {
+            if (offset >= rows.size() || limit <= 0) {
+                return new ArrayList<>();
+            }
+            int start = (int) offset;
+            int end = Math.min(rows.size(), start + limit);
+            return new ArrayList<>(rows.subList(start, end));
+        }
+
+        private String bookTitle(long bookId) {
+            BookState book = db.books.get(bookId);
+            return book == null ? "" : book.title;
         }
 
         private BorrowRecordRow toRow(RecordState record) {
@@ -301,6 +493,16 @@ public final class FakeLibrary {
                     book == null ? "" : book.title,
                     book == null ? "" : book.author,
                     record.borrowedAt, record.dueDate, record.returnedAt);
+        }
+
+        private static BorrowRecord toEntity(RecordState record) {
+            if (record == null) {
+                return null;
+            }
+            BorrowRecord entity = new BorrowRecord(record.userId, record.bookId, record.borrowedAt,
+                    record.dueDate, record.returnedAt);
+            entity.setId(record.id);
+            return entity;
         }
 
         private static void sort(List<BorrowRecordRow> rows) {
@@ -329,9 +531,20 @@ public final class FakeLibrary {
                     case "getAutoCommit":
                         return true;
                     case "commit":
+                        if (db.failNextCommit) {
+                            db.failNextCommit = false;
+                            db.ops.add("commit-fail");
+                            throw new SQLException("commit failed", "HY000", 0);
+                        }
                         db.commit();
                         return null;
                     case "rollback":
+                        if (db.failNextRollback) {
+                            db.failNextRollback = false;
+                            db.stats.rollbacks++;
+                            db.ops.add("rollback-fail");
+                            throw new SQLException("rollback failed", "HY000", 0);
+                        }
                         db.rollback();
                         return null;
                     case "close":

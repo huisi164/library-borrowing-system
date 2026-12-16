@@ -12,7 +12,11 @@
 <body>
 <main class="panel">
     <c:set var="code" value="${requestScope['javax.servlet.error.status_code']}"/>
+    <c:set var="detail" value="${requestScope['javax.servlet.error.message']}"/>
     <h1>请求未完成 · <c:out value="${code}"/></h1>
+    <c:if test="${not empty detail}">
+        <p class="notice error" role="alert"><c:out value="${detail}"/></p>
+    </c:if>
     <p><c:choose>
         <c:when test="${code == 400}">请检查提交的内容。</c:when>
         <c:when test="${code == 403}">没有访问权限或表单已失效，请返回首页后重试。</c:when>

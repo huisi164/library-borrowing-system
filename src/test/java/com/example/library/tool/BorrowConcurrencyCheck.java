@@ -77,11 +77,18 @@ public final class BorrowConcurrencyCheck {
         if (blank(System.getenv("LIBRARY_DB_PASSWORD"))) {
             throw new IllegalStateException("缺少环境变量 LIBRARY_DB_PASSWORD");
         }
-        String url = System.getenv("LIBRARY_DB_URL");
-        if (!url.contains("/library_demo_db")) {
-            throw new IllegalStateException("LIBRARY_DB_URL 必须指向 library_demo_db，实际为：" + url);
+        // 不打印连接串；以实际连接上的 getCatalog() 与 SELECT DATABASE() 双重确认库名。
+        String actual;
+        try (Connection conn = DBUtil.getConnection()) {
+            actual = DemoDatabaseGuard.requireExpected(conn);
+        } catch (IllegalStateException mismatch) {
+            throw mismatch;
+        } catch (Exception failure) {
+            // 连接或元数据查询失败同样停止，不回显可能包含连接串的驱动异常文本。
+            throw new IllegalStateException("数据库检查失败，已停止且未执行任何写入（期望库名 "
+                    + DemoDatabaseGuard.EXPECTED_DATABASE + "，原因类型 " + failure.getClass().getSimpleName() + "）");
         }
-        System.out.println("[环境] JDBC URL = " + url);
+        System.out.println("[环境] 已确认实际数据库 = " + actual);
         System.out.println("[环境] DB 用户 = " + System.getenv("LIBRARY_DB_USER"));
     }
 

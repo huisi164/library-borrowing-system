@@ -1,8 +1,8 @@
 # 图书借阅管理系统
 
-Java Web 课程小组项目。A 负责部署与登录权限，B 负责图书管理与检索，C 负责借还和事务。
+Java Web 课程小组项目。A 负责部署、注册、登录权限与读者管理，B 负责图书管理与检索，C 负责借还和事务。
 
-**本分支支持登录与角色权限。** 管理员进入 `/admin/books`，读者进入 `/books`。在图书和借还 Servlet 注册前，对应页面显示登录成功、角色和退出按钮。拟用答辩标签为 `v1.0-final`，通过联合验收后再发布。
+**本分支支持读者注册、登录退出、角色权限、读者管理和条件分页。** 公开注册入口 `/register`，管理端读者列表 `/admin/users`。 管理员进入 `/admin/books`，读者进入 `/books`。在图书和借还 Servlet 注册前，对应页面显示登录成功、角色和退出按钮。拟用答辩标签为 `v1.0-final`，通过联合验收后再发布。
 
 ## 1. 准备环境
 
@@ -17,9 +17,11 @@ java -version
 .\mvnw.cmd -v
 ```
 
-两个命令都应该显示 Java 17。首次验收可运行 `git switch --detach v0.1-skeleton` 检查指定版本。开发前切回 `main`，执行 `git pull --ff-only`，再创建自己的功能分支。
+两个命令都应该显示 Java 17。若 #6 尚未合入，请从干净克隆执行 `git switch feature/a-auth` 验收 A 的功能。首次验收可运行 `git switch --detach v0.1-skeleton` 检查指定版本。开发前切回 `main`，执行 `git pull --ff-only`，再创建自己的功能分支。
 
-## 2. 初始化两个独立空库
+## 2. 数据库准备
+
+### 全新安装
 
 在本机 MySQL 8.4 的管理员会话执行以下 SQL。先将两处密码占位符换成相同的本机随机密码。若库或用户已存在，请先核对数据与权限，避免在已有数据上重复初始化。
 
@@ -107,13 +109,25 @@ Copy-Item target\library.war (Join-Path $base 'webapps')
 
 ## 4. 开发交接
 
-- A 的读者管理入口为 `/admin/users`，由 B 保留在管理员导航中。C 删除已归还借阅时，在同一事务先保存 `borrow_record_archive(record_id,user_id,book_id,borrowed_at,due_date,returned_at,deleted_at)`，再删除原记录。归档的两个外键禁止删除有历史的读者和图书。
+- A 的读者管理入口为 `/admin/users`，已在管理员导航接入，B 合并公共样式时保留此链接。C 删除已归还借阅时，在同一事务先保存 `borrow_record_archive(record_id,user_id,book_id,borrowed_at,due_date,returned_at,deleted_at)`，再删除原记录。归档的两个外键禁止删除有历史的读者和图书。
 
-- B 从 main 建 `feature/b-book` 开发，先交付库存 DAO。C 从 main 建 `feature/c-borrow` 开发，事务中使用 B 提供的同一个连接。`DBUtil.getConnection()` 抛出 `SQLException`，连接由创建方关闭。
+- B 的图书模块和 C 的借还模块需使用同一份正式库存 DAO。事务内统一使用 Service 提供的连接。`DBUtil.getConnection()` 抛出 `SQLException`，连接由创建方关闭。
 - Servlet 继承 `BaseServlet`。GET 调用 `moveFlash(request)` 后用 `render(request, response, "reader/books")` 进入视图。重定向前调用 `flash(request, "success", "操作成功")`。表单错误调用 `clearFlash(request)`，将 `errorMessage` 放在 request。
 - JSP 参考 `WEB-INF/views/login.jsp`，表单使用 POST、`<c:url>` 和隐藏字段 `csrfToken`。页面引用 `common/header.jsp`。业务使用 `sessionScope.currentUser` 的 `id`、`username`、`role`。用户编号由服务端取得。
 - 在自己的分支执行 `./mvnw -B clean package` 后提交 PR，附复现步骤和结果，请另一位成员评审。`main` 保持可部署。
 
-## 5. 登录验收与报告
+## 5. 注册与读者管理验收
 
-启动应用后在项目根目录使用 PowerShell 7 执行 `./scripts/check-auth.ps1`，检查演示账号、角色跳转、越权、表单令牌与退出。参阅 [A 验收记录](docs/test-record-a.md) 和 [项目报告阶段稿](docs/project-report.md)。
+1. 打开 [注册页](http://localhost:8080/library/register)，用户名去掉首尾空白后为 1–50 个字符，密码为 8–64 个字符，两次输入须一致。公开注册固定为普通读者。注册成功后登录，读者无法查看管理页。
+2. 在另一个独立浏览器会话登录管理员，从“读者管理”新增、查询、编辑和删除读者。每页 10 条，关键词按字面匹配。读者改名后原会话下次访问业务页会显示新名字。无借阅历史的读者可删除，已删除的账号不能继续使用原会话。
+3. 有在借、已还或已归档记录的读者不可删除。注册密码仅保存 PBKDF2 加盐哈希。注册和管理操作都要求有效的 CSRF 令牌。
+4. 在项目根目录用 PowerShell 7 执行下列命令。默认检查不创建新账号。第二条还要写入和清理本批临时读者，**仅限已确认指向独立、可丢弃的演示库的本机实例**。端口与实际部署一致。
+
+```powershell
+./scripts/check-auth.ps1 -Base http://127.0.0.1:8080/library
+./scripts/check-auth.ps1 -Base http://127.0.0.1:8080/library -WriteDemoData
+```
+
+端口 8080 用于常规部署。A 电脑早期中期包使用 18086，本轮独立验收实例使用 18087。对应启动脚本位于仓库外。不要把旧 WAR 的测试结果记到新提交。
+
+参阅 [A 验收记录](docs/test-record-a.md) 与 [项目报告及五项证据索引](docs/project-report.md)。

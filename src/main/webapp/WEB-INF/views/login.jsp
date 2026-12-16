@@ -7,6 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>登录 · 图书借阅管理系统</title>
     <link rel="stylesheet" href="<c:url value='/assets/css/style.css'/>">
+    <link rel="stylesheet" href="<c:url value='/assets/css/readers.css'/>">
 </head>
 <body>
 <jsp:include page="common/header.jsp"/>
@@ -22,12 +23,13 @@
     <form action="<c:url value='/login'/>" method="post" class="login">
         <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>">
         <label for="username">用户名</label>
-        <input id="username" name="username" autocomplete="username" required maxlength="50"
+        <input id="username" name="username" autocomplete="username" required
                value="<c:out value='${requestScope.username}'/>">
         <label for="password">密码</label>
         <input id="password" type="password" name="password" autocomplete="current-password" required>
         <button type="submit">登录</button>
     </form>
+    <div class="signup-link">还没有账号？ <a href="<c:url value='/register'/>">注册读者账号</a></div>
 </main>
 </body>
 </html>

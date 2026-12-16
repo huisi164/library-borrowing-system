@@ -1,0 +1,26 @@
+.reader-card { margin-block: 4vh; }
+.signup-link { margin-top: 22px; text-align: center; color: #52625d; }
+.reader-list { width: min(92%, 920px); margin: 36px auto; }
+.reader-heading, .reader-search, .reader-list nav {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+}
+.reader-heading { justify-content: space-between; }
+.reader-add { text-decoration: none; background: #146558; padding: 9px 18px; border-radius: 7px; color: white; }
+.reader-add:hover { background: #10493f; }
+.reader-search { margin: 24px 0; }
+.reader-search input { border: 1px solid #a8b8b1; min-width: 0; flex: 1 1 220px; }
+.reader-count { color: #52625d; font-size: .94rem; }
+.reader-list table, .reader-empty {
+    width: 100%; background: white; border: 1px solid #d6ddd6;
+    border-spacing: 0; border-radius: 12px; overflow: hidden;
+}
+.reader-list th, .reader-list td, .reader-empty { text-align: left; padding: 12px clamp(8px, 2vw, 24px); }
+.reader-list th { background: #e2ede7; }
+.reader-list td { border-top: 1px solid #e5ece6; }
+.reader-list td:last-child, .reader-list th:last-child { text-align: right; white-space: nowrap; }
+.reader-list td form { display: inline; margin-left: 12px; }
+.reader-list td button { color: #942e20; background: none; padding: 4px; }
+.reader-list td button:hover { background: #fff1eb; }
+.reader-list td:first-child { color: #52625d; width: 16%; }
+.reader-name { overflow-wrap: anywhere; }
+.reader-list nav { justify-content: center; margin: 20px 0; }

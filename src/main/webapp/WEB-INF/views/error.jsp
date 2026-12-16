@@ -14,7 +14,7 @@
     <c:set var="code" value="${requestScope['javax.servlet.error.status_code']}"/>
     <h1>请求未完成 · <c:out value="${code}"/></h1>
     <p><c:choose>
-        <c:when test="${code == 400}">请检查提交的内容。</c:when>
+        <c:when test="${code == 400}"><c:out value="${requestScope.inputError}" default="请检查提交的内容。"/></c:when>
         <c:when test="${code == 403}">没有访问权限或表单已失效，请返回首页后重试。</c:when>
         <c:when test="${code == 404}">找不到这个页面或记录。</c:when>
         <c:when test="${code == 405}">当前请求方式不受支持。</c:when>

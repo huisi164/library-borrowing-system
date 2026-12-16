@@ -4,28 +4,36 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#FAF9F5">
     <title>读者管理 · 图书借阅管理系统</title>
+    <link rel="preload" href="<c:url value='/assets/fonts/library-serif.woff2'/>" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<c:url value='/assets/css/style.css'/>">
-    <link rel="stylesheet" href="<c:url value='/assets/css/readers.css'/>">
+    <script defer src="<c:url value='/assets/interface.js'/>"></script>
 </head>
-<body>
-<jsp:include page="../common/header.jsp"/>
+<body class="library">
+<jsp:include page="/WEB-INF/views/common/header.jsp">
+    <jsp:param name="section" value="users"/>
+</jsp:include>
 <main class="reader-list">
-    <div class="reader-heading">
+    <div class="page-head">
         <h1>读者管理</h1>
-        <a class="reader-add" href="<c:url value='/admin/users/new'/>">＋ 新增读者</a>
+        <a href="<c:url value='/admin/users/new'/>" class="add" title="新增读者" aria-label="新增读者"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#plus"/></svg><span>新增读者</span></a>
     </div>
-    <form method="get" action="<c:url value='/admin/users'/>" class="reader-search">
-        <input name="q" aria-label="按用户名搜索" placeholder="输入用户名" value="<c:out value='${keyword}'/>">
-        <button type="submit">搜索</button>
-        <a href="<c:url value='/admin/users'/>">清空条件</a>
+    <p class="voice"><span aria-hidden="true" class="ribbon"></span>仅可删除没有借阅记录的读者。</p>
+    <form class="search-form" method="get" action="<c:url value='/admin/users'/>">
+        <svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#search"/></svg>
+        <input type="search" name="q" maxlength="100" aria-label="按用户名搜索" value="<c:out value='${keyword}'/>" placeholder="按用户名搜索">
+        <c:if test="${not empty keyword}">
+            <a class="icon-button" href="<c:url value='/admin/users'/>" title="清空条件" aria-label="清空条件"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#close"/></svg></a>
+        </c:if>
+        <button class="go muted" aria-label="搜索" title="搜索" type="submit"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#arr"/></svg></button>
     </form>
-    <p class="reader-count">共 ${total} 位读者 · 第 ${number} / ${pages} 页</p>
+    <div class="list-heading"><span>${empty keyword ? '全部读者' : '搜索结果'}</span><span>共 ${total} 位读者 · 第 ${number} / ${pages} 页</span></div>
     <c:choose>
-        <c:when test="${empty readers}"><p class="reader-empty">没有找到读者，请更换搜索词或新增读者。</p></c:when>
+        <c:when test="${empty readers}"><p class="empty">没有找到读者，请更换搜索词或新增读者。</p></c:when>
         <c:otherwise>
-            <table>
+            <table class="data-table user-table">
                 <thead><tr><th>编号</th><th>用户名</th><th>操作</th></tr></thead>
                 <tbody>
                 <c:forEach items="${readers}" var="reader">
@@ -47,7 +55,7 @@
                 </c:forEach>
                 </tbody>
             </table>
-            <nav aria-label="读者列表翻页">
+            <nav class="book-pagination" aria-label="读者列表翻页">
                 <c:if test="${number gt 1}">
                     <c:url var="prev" value="/admin/users"><c:param name="q" value="${keyword}"/><c:param name="page" value="${number-1}"/></c:url>
                     <a rel="prev" href="<c:out value='${prev}'/>">上一页</a>

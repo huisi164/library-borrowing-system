@@ -5,23 +5,25 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>${bookForm.edit ? '编辑图书' : '新增图书'} · 图书借阅管理系统</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#FAF9F5">
+    <title>图书信息 · 图书借阅管理系统</title>
+    <link rel="preload" href="<c:url value='/assets/fonts/library-serif.woff2'/>" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<c:url value='/assets/css/style.css'/>">
-    <link rel="stylesheet" href="<c:url value='/assets/css/loans.css'/>">
-    <link rel="stylesheet" href="<c:url value='/assets/css/books.css'/>">
+    <script defer src="<c:url value='/assets/interface.js'/>"></script>
 </head>
-<body>
-<jsp:include page="../common/header.jsp"/>
-<main class="panel wide">
-    <div class="page-head">
-        <h1>${bookForm.edit ? '编辑图书' : '新增图书'}</h1>
-        <a class="button-link" href="<c:url value='/admin/books'/>">返回列表</a>
-    </div>
+<body class="library">
+<jsp:include page="/WEB-INF/views/common/header.jsp">
+    <jsp:param name="section" value="books"/>
+</jsp:include>
+<main class="editor">
+    <a class="back" href="<c:url value='/admin/books'/>"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#back"/></svg>图书管理</a>
+    <h1>${bookForm.edit ? '编辑图书' : '新增图书'}</h1>
+    <p class="voice">${bookForm.edit ? '修改书名或作者，库存会随借还自动更新。' : '录入馆藏信息，新增图书将直接上架。'}</p>
     <c:if test="${not empty requestScope.errorMessage}">
         <p class="form-error" role="alert"><c:out value="${requestScope.errorMessage}"/></p>
     </c:if>
-    <form class="form-grid" method="post" action="${formAction}">
+    <form class="entry book-entry" method="post" action="${formAction}">
         <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>">
         <c:if test="${bookForm.edit}">
             <input type="hidden" name="bookId" value="<c:out value='${bookForm.bookId}'/>">
@@ -36,7 +38,7 @@
         </label>
         <c:choose>
             <c:when test="${bookForm.edit}">
-                <p class="static-value">总册数：<c:out value="${bookForm.totalCopies}"/> 册（库存只能通过借还变化）</p>
+                <p class="static-value">总册数为 <c:out value="${bookForm.totalCopies}"/> 册</p>
             </c:when>
             <c:otherwise>
                 <label>总册数
@@ -47,8 +49,8 @@
             </c:otherwise>
         </c:choose>
         <div class="form-actions">
-            <button class="button-link" type="submit">保存</button>
-            <a class="plain-link" href="<c:url value='/admin/books'/>">放弃修改</a>
+            <button class="primary" type="submit">保存</button>
+            <a class="plain-link" href="<c:url value='/admin/books'/>">取消</a>
         </div>
     </form>
 </main>

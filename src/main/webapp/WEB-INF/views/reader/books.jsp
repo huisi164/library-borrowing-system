@@ -4,35 +4,39 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#FAF9F5">
     <title>图书检索 · 图书借阅管理系统</title>
+    <link rel="preload" href="<c:url value='/assets/fonts/library-serif.woff2'/>" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<c:url value='/assets/css/style.css'/>">
-    <link rel="stylesheet" href="<c:url value='/assets/css/loans.css'/>">
-    <link rel="stylesheet" href="<c:url value='/assets/css/books.css'/>">
+    <script defer src="<c:url value='/assets/interface.js'/>"></script>
 </head>
-<body>
-<jsp:include page="../common/header.jsp"/>
-<main class="panel wide">
+<body class="library">
+<jsp:include page="/WEB-INF/views/common/header.jsp">
+    <jsp:param name="section" value="books"/>
+</jsp:include>
+<main class="catalog reader">
     <div class="page-head">
         <h1>图书检索</h1>
-        <a class="button-link" href="<c:url value='/loans'/>">我的借阅</a>
+        <a class="sub-link" href="<c:url value='/loans'/>">我的借阅 <svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#arr"/></svg></a>
     </div>
-    <p class="hint">按书名或作者搜索，可用中文；% 和 _ 按字面匹配。列表只展示在架图书。</p>
+    <p class="voice"><span aria-hidden="true" class="ribbon"></span>借期为 14 天，到期前请到柜台归还。</p>
     <form class="search-form" method="get" action="<c:url value='/books'/>">
-        <input type="search" name="q" maxlength="100" value="<c:out value='${requestScope.keyword}'/>"
-               placeholder="输入书名或作者">
-        <button class="button-link" type="submit">搜索</button>
-        <c:if test="${not empty requestScope.keyword}">
-            <a class="plain-link" href="<c:url value='/books'/>">清空条件</a>
+        <svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#search"/></svg>
+        <input type="search" name="q" maxlength="100" aria-label="按书名或作者搜索" value="<c:out value='${keyword}'/>" placeholder="按书名或作者搜索">
+        <c:if test="${not empty keyword}">
+            <a class="icon-button" href="<c:url value='/books'/>" title="清空条件" aria-label="清空条件"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#close"/></svg></a>
         </c:if>
+        <button class="go" aria-label="搜索" title="搜索" type="submit"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#arr"/></svg></button>
     </form>
+    <div class="list-heading"><span>${empty keyword ? '在架图书' : '搜索结果'}</span><span>共 <b>${bookCount}</b> 种</span></div>
     <c:choose>
         <c:when test="${empty requestScope.books}">
             <p class="empty">没有符合条件的在架图书。</p>
         </c:when>
         <c:otherwise>
             <div class="table-wrap">
-                <table class="data-table">
+                <table class="data-table books-table">
                     <thead>
                     <tr>
                         <th>书名</th>

@@ -4,32 +4,35 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#FAF9F5">
     <title>登录 · 图书借阅管理系统</title>
+    <link rel="preload" href="<c:url value='/assets/fonts/library-serif.woff2'/>" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<c:url value='/assets/css/style.css'/>">
-    <link rel="stylesheet" href="<c:url value='/assets/css/readers.css'/>">
+    <script defer src="<c:url value='/assets/interface.js'/>"></script>
 </head>
-<body>
-<jsp:include page="common/header.jsp"/>
-<main class="panel">
-    <h1>登录</h1>
-    <p>请使用读者或管理员账号。</p>
-    <c:if test="${param.expired eq '1'}">
-        <p role="alert" class="notice error">会话已过期，请重新登录</p>
-    </c:if>
-    <c:if test="${not empty requestScope.errorMessage}">
-        <p role="alert" class="notice error"><c:out value="${requestScope.errorMessage}"/></p>
-    </c:if>
-    <form action="<c:url value='/login'/>" method="post" class="login">
-        <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>">
-        <label for="username">用户名</label>
-        <input id="username" name="username" autocomplete="username" required
-               value="<c:out value='${requestScope.username}'/>">
-        <label for="password">密码</label>
-        <input id="password" type="password" name="password" autocomplete="current-password" required>
-        <button type="submit">登录</button>
-    </form>
-    <div class="signup-link">还没有账号？ <a href="<c:url value='/register'/>">注册读者账号</a></div>
+<body class="access">
+<jsp:include page="/WEB-INF/views/common/header.jsp">
+    <jsp:param name="section" value=""/>
+</jsp:include>
+<main class="access-layout">
+    <div class="bookplate" aria-hidden="true">
+        <img src="<c:url value='/assets/bookplate.svg'/>" width="480" height="340" alt="">
+    </div>
+    <section class="access-form" aria-labelledby="page-title">
+        <h1 id="page-title">欢迎回来</h1>
+        <p class="voice">请使用读者或管理员账号登录。</p>
+        <c:if test="${param.expired eq '1'}">
+            <p role="alert" class="notice error">会话已过期，请重新登录</p>
+        </c:if>
+        <form action="<c:url value='/login'/>" method="post" class="entry">
+            <jsp:include page="common/reader-fields.jsp">
+                <jsp:param name="mode" value="login"/>
+            </jsp:include>
+            <button class="primary" type="submit">登录 <svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#arr"/></svg></button>
+        </form>
+        <div class="signup-link">还没有账号？ <a href="<c:url value='/register'/>">注册读者账号</a></div>
+    </section>
 </main>
 </body>
 </html>

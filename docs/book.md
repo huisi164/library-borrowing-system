@@ -6,7 +6,7 @@
 |---|---|---|
 | 库存 DAO 四方法 | B（契约）、C（事务调用） | `lockById` / `decrementAvailable` / `incrementAvailable` / `findById` |
 | 图书列表与检索 | B | 读者只看在架，管理员看全部 |
-| 新增、编辑、下架 | B | 编辑只改书名和作者，库存只由借还变化 |
+| 新增、编辑、下架、删除 | B | 编辑只改书名和作者。没有借阅历史的图书可删除，有历史的可下架 |
 | 借还事务 | C | B 只提供库存契约与 `POST /loans/borrow` 入口对接 |
 | 登录与角色 | A | 管理端页面依赖 `SESSION.currentUser.role == ADMIN` |
 
@@ -21,15 +21,15 @@
 | `GET /admin/books/edit?bookId=` | `AdminBookFormServlet` | 编辑表单，图书不存在返回 404 |
 | `POST /admin/books/update` | `AdminBookSaveServlet` | 只提交 `title`、`author`，总册数不可改 |
 | `POST /admin/books/deactivate` | `AdminBookDeactivateServlet` | 下架，重复下架给友好提示 |
+| `POST /admin/books/delete` | `AdminBookDeleteServlet` | 按图书编号确认后删除，重定向保留搜索词和页码 |
 
-管理端三个入口统一经过 `AdminGuard`：未登录跳 `login?expired=1`，非 `ADMIN` 直接 403。
-A 的 `AuthFilter` 合并后仍保留这层校验，避免路由先于过滤器放行。
+管理员通过公共导航访问读者管理、图书管理、借阅管理。读者可查找图书、查看我的借阅。两种角色都显示用户名，退出使用 POST。AuthFilter 拦截未登录访问，GET 跳登录页，失效的业务 POST 跳带 expired=1 的登录页。读者进入管理端返回 403。管理端图书 Servlet 还调用 AdminGuard 校验身份。
 
 ## 3. DAO 契约
 
 `BookDao` 分两类方法：
 
-- **自建连接**：`findById`、`searchActive`、`searchAll`、`insert`、`updateMeta`、`deactivate`，方法内部从 `DBUtil` 取连接并关闭自己创建的语句和结果集。
+- **自建连接**包括 findById、searchActive、searchAll、searchPage、insert、updateMeta、deactivate、countBorrowHistory、deleteById。各方法负责释放自己创建的资源。
 - **使用传入事务连接**：`lockById`、`decrementAvailable`、`incrementAvailable`，DAO 只关闭自己创建的语句和结果集，提交、回滚、关闭连接都由 C 的 Service 负责。
 
 库存 SQL 的关键点：
@@ -67,6 +67,12 @@ BookPage 把当前页的图书、总数、页码和总页数传回 Servlet。两
 
 管理员新增图书时，总册数与可借册数相同。编辑表单只允许修改书名和作者，库存由借还事务维护。下架保留图书及其借阅记录，读者检索会过滤这条记录。借出时，数据库在一次更新里判断上架状态和可借册数。两人同时借最后一本时，第一笔成功扣减后，第二笔更新影响 0 行。归还时允许锁定已下架图书，并检查可借册数小于总册数。借阅服务统一处理提交和回滚。
 
+### 4.3 删除与下架
+
+管理员点击删除时，确认框会显示图书编号。取消操作后浏览器不发送删除请求。确认后，Servlet 校验权限和正整数编号，CSRF 过滤器核验表单令牌。BookService 先查图书，再合计 borrow_records 与 borrow_record_archive 的历史数。只有两表均无记录才执行参数化的 DELETE FROM books WHERE id = ?。
+
+若检查后另一笔借阅先写入，数据库的 RESTRICT 外键会阻止删除。MySQL 1451 映射为“该书存在借阅记录，无法删除，可改为下架”。目标不存在返回 404，其他数据库错误走通用 500 页面。下架请求若更新 0 行，重新查库区分并发下架和已删除。末页最后一条被删除后，列表按新的总页数回到有效页。
+
 页面实测见 [图书模块验收记录](test-record-b.md)。截图中的作者为分页验收用的演示数据。
 
 ## 5. 表单校验
@@ -78,7 +84,7 @@ BookPage 把当前页的图书、总数、页码和总页数传回 Servlet。两
 | `totalCopies` | 正整数，≤ 10000 | 400 + 回填表单 |
 | `bookId` | 正整数 | 400；图书不存在 404 |
 
-编辑沿用 `useAffectedRows=false`：原值保存同样返回 1，返回 0 只可能是记录已不存在，映射为 404。
+书名、作者和关键词用 strip() 去除两端空白，包括全角空格。原值保存使用 useAffectedRows=false。编辑失败时清除旧提示，保留书名和作者输入，从数据库重新读取总册数。10000 册沿用当前前后端约定，待 A 最终确认。
 
 ## 6. 页面约定
 
@@ -86,7 +92,7 @@ BookPage 把当前页的图书、总数、页码和总页数传回 Servlet。两
 - 每个 POST 表单都带隐藏字段 `csrfToken`，值取自 `${sessionScope.csrfToken}`。
 - 链接统一用 `<c:url>`，文本统一用 `<c:out>`，沿用 A 的 `header.jsp` 与 `BaseServlet`。
 - 读者列表的借书表单提交到 `POST /loans/borrow`，字段为 `bookId`，与 C 对齐。
-- 新增样式集中在 `assets/css/books.css`，表格与按钮复用 C 的 `loans.css`。
+- 公共导航沿用新版 common/header.jsp，图书操作列样式位于 assets/css/style.css。
 
 ## 7. 本地验证
 
@@ -94,6 +100,6 @@ BookPage 把当前页的图书、总数、页码和总页数传回 Servlet。两
 .\mvnw.cmd clean package     # 产物 target/library.war
 ```
 
-BookServiceTest 共 15 项，覆盖角色过滤、分页、超长关键词、表单校验、原值保存和重复下架。
+BookServiceTest 共 24 项，覆盖角色过滤、分页、输入边界、原值保存、并发下架、历史保护与外键异常分类。
 
-页面联调需要 A 的登录实现、C 的借还实现及独立演示库。README 约定 MySQL 8.4，本次独立验证使用 MySQL 8.0.46。
+本轮使用 MySQL 8.4.11 和独立演示库。请按 README 为三张业务表及一张归档表分别授权。新库导入 01、02，已有三表库按 README 备份并应用 03。

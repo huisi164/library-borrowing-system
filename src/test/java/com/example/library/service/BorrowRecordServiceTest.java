@@ -410,6 +410,20 @@ class BorrowRecordServiceTest {
     }
 
     @Test
+    void updateDueDateSameValueSucceedsWhenDriverReportsZeroAffectedRows() {
+        Database db = new Database();
+        db.addRecord(7, 2, 1, LocalDateTime.of(2026, 12, 1, 9, 0), LocalDate.of(2026, 12, 15), null);
+
+        service(db).updateDueDate(7, "2026-12-15");
+
+        assertEquals(LocalDate.of(2026, 12, 15), db.record(7).dueDate);
+        assertTrue(opIndex(db, "updateDueDate:7:2026-12-15") < opIndex(db, "lockRecord:7"),
+                "条件更新返回 0 时应重新加锁确认同值保存，而不是误判为已归还");
+        assertEquals(1, db.stats.commits);
+        assertEquals(0, db.stats.rollbacks);
+    }
+
+    @Test
     void updateDueDateRejectsEmptyMalformedAndInvalidCalendarDatesWithoutTransaction() {
         Database db = new Database();
         db.addRecord(7, 2, 1, LocalDateTime.of(2026, 12, 1, 9, 0), LocalDate.of(2026, 12, 15), null);

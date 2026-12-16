@@ -360,6 +360,10 @@ public final class FakeLibrary {
             if (record == null || record.returnedAt != null) {
                 return 0;
             }
+            if (record.dueDate.equals(dueDate)) {
+                // 模拟驱动默认 useAffectedRows=true：SET 为相同值影响 0 行
+                return 0;
+            }
             record.dueDate = dueDate;
             return 1;
         }

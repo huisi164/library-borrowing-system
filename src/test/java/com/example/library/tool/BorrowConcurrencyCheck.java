@@ -3,6 +3,7 @@ package com.example.library.tool;
 import com.example.library.dao.impl.JdbcBookDao;
 import com.example.library.dao.impl.JdbcBorrowRecordDao;
 import com.example.library.exception.BusinessException;
+import com.example.library.exception.NotFoundException;
 import com.example.library.service.BorrowRecordService;
 import com.example.library.util.DBUtil;
 import java.sql.Connection;
@@ -57,9 +58,10 @@ public final class BorrowConcurrencyCheck {
             scenario1LastCopyRace();
             scenario2DuplicateBorrowRace();
             scenario3DuplicateReturnRace();
+            scenario4DuplicateDeleteRace();
 
             verifySeedPreserved();
-            System.out.println("=== ALL CONCURRENCY CHECKS PASSED (3 个场景) ===");
+            System.out.println("=== ALL CONCURRENCY CHECKS PASSED (4 个场景：借还竞争 3 项 + 归档删除竞争 1 项) ===");
         } catch (Throwable error) {
             System.out.println("=== CONCURRENCY CHECK FAILED ===");
             error.printStackTrace(System.out);
@@ -227,6 +229,65 @@ public final class BorrowConcurrencyCheck {
             }
         } finally {
             pool.shutdownNow();
+        }
+    }
+
+    private static void scenario4DuplicateDeleteRace() throws Exception {
+        final int deleteRounds = 10;
+        System.out.println("--- 场景4：同一已归还记录被并发归档删除（" + deleteRounds + " 轮）---");
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 1; round <= deleteRounds; round++) {
+                String label = "场景4 第" + round + "轮";
+                // 用 reader2 借还 book2 生成一条已归还记录，再并发删除
+                service.borrow(READER_2, BOOK_TWO_COPIES);
+                List<Long> activeIds = activeRecordIdsForUser(READER_2, BOOK_TWO_COPIES);
+                require(activeIds.size() == 1, label + " 准备阶段应有 1 条未归还记录");
+                long recordId = activeIds.get(0);
+                service.returnBook(recordId);
+                BookSnapshot beforeDelete = book(BOOK_TWO_COPIES);
+                require(beforeDelete.available == 2, label + " 归还后库存应恢复为 2");
+
+                Throwable[] results = race(pool,
+                        () -> service.deleteReturned(recordId),
+                        () -> service.deleteReturned(recordId), label);
+
+                List<Throwable> failures = collectFailures(results);
+                require(failures.size() == 1, label + " 必须恰有一次删除成功，实际结果=" + describe(results));
+                Throwable failure = failures.get(0);
+                require(failure instanceof NotFoundException
+                                && BorrowRecordService.MSG_RECORD_NOT_FOUND.equals(failure.getMessage()),
+                        label + " 后到的事务应返回记录不存在，实际为 " + describeOne(failure));
+                require(businessRecordCount(recordId) == 0, label + " 业务表记录应已删除");
+                require(archiveCount(recordId) == 1, label + " 归档表最多且必须保留 1 条记录");
+                BookSnapshot afterDelete = book(BOOK_TWO_COPIES);
+                require(afterDelete.available == beforeDelete.available,
+                        label + " 归档删除不得改变库存，期望 " + beforeDelete.available + "，实际 " + afterDelete.available);
+                requireInvariant(BOOK_TWO_COPIES, label + " 删除后");
+
+                System.out.printf("[PASS] 场景4 第%02d/%02d轮 成功=1 失败=1(%s) 归档=1 库存保持=%d%n",
+                        round, deleteRounds, BorrowRecordService.MSG_RECORD_NOT_FOUND, afterDelete.available);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private static int businessRecordCount(long recordId) throws SQLException {
+        return count("SELECT COUNT(*) FROM borrow_records WHERE id = ?", recordId);
+    }
+
+    private static int archiveCount(long recordId) throws SQLException {
+        return count("SELECT COUNT(*) FROM borrow_record_archive WHERE record_id = ?", recordId);
+    }
+
+    private static int count(String sql, long id) throws SQLException {
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
         }
     }
 

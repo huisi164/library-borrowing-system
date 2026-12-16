@@ -135,8 +135,18 @@ public final class BorrowRecordService {
             }
             int updated = borrowRecordDao.updateDueDate(conn, recordId, dueDate);
             if (updated != 1) {
-                // 记录存在但条件更新未命中，只可能是并发归还先提交。
-                throw new BusinessException(MSG_RETURNED_NOT_EDITABLE);
+                // 兼容驱动默认 useAffectedRows=true：同值保存返回 0 行时重新加锁确认当前状态。
+                BorrowRecord latest = borrowRecordDao.lockById(conn, recordId);
+                if (latest == null) {
+                    throw new NotFoundException(MSG_RECORD_NOT_FOUND);
+                }
+                if (latest.getReturnedAt() != null) {
+                    // 记录存在但条件更新未命中，只可能是并发归还先提交。
+                    throw new BusinessException(MSG_RETURNED_NOT_EDITABLE);
+                }
+                if (!dueDate.equals(latest.getDueDate())) {
+                    throw new DataAccessException("修改应还日期未生效");
+                }
             }
             return null;
         });
@@ -351,30 +361,36 @@ public final class BorrowRecordService {
                 translated.addSuppressed(rollbackFailure);
                 throw translated;
             }
-            if (failure instanceof SQLException sqlFailure) {
-                LOGGER.log(Level.SEVERE, action + "数据库操作失败", sqlFailure);
-                throw new DataAccessException(fallbackMessage, sqlFailure);
-            }
-            RuntimeException original = (RuntimeException) failure;
-            if (original instanceof BusinessException || original instanceof NotFoundException) {
-                throw original;
-            }
-            if (original instanceof DataAccessException dataAccess) {
-                if (duplicateMessage != null && isDuplicateKey(dataAccess)) {
-                    throw new BusinessException(duplicateMessage, dataAccess);
-                }
-                if (isRetryableConflict(dataAccess)) {
-                    throw new BusinessException(MSG_CONFLICT, dataAccess);
-                }
-                throw dataAccess;
-            }
-            if (isRetryableConflict(original)) {
-                throw new BusinessException(MSG_CONFLICT, original);
-            }
-            throw new DataAccessException(fallbackMessage, original);
+            throw translateFailure(failure, fallbackMessage, duplicateMessage);
         } finally {
             closeQuietly(conn);
         }
+    }
+
+    /** 仅在确认回滚成功后调用：业务异常原样上抛，唯一键/死锁按条件转换，其余按数据库故障处理。 */
+    private static RuntimeException translateFailure(Throwable failure, String fallbackMessage,
+                                                     String duplicateMessage) {
+        if (failure instanceof SQLException sqlFailure) {
+            LOGGER.log(Level.SEVERE, "数据库操作失败", sqlFailure);
+            return new DataAccessException(fallbackMessage, sqlFailure);
+        }
+        RuntimeException original = (RuntimeException) failure;
+        if (original instanceof BusinessException || original instanceof NotFoundException) {
+            return original;
+        }
+        if (original instanceof DataAccessException dataAccess) {
+            if (duplicateMessage != null && isDuplicateKey(dataAccess)) {
+                return new BusinessException(duplicateMessage, dataAccess);
+            }
+            if (isRetryableConflict(dataAccess)) {
+                return new BusinessException(MSG_CONFLICT, dataAccess);
+            }
+            return dataAccess;
+        }
+        if (isRetryableConflict(original)) {
+            return new BusinessException(MSG_CONFLICT, original);
+        }
+        return new DataAccessException(fallbackMessage, original);
     }
 
     /** 只有 MySQL 1062 等唯一键冲突且消息明确命中 uk_borrow_active_book 才返回 true。 */

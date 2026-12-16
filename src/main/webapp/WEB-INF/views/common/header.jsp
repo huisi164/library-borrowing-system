@@ -6,6 +6,7 @@
         <nav aria-label="主导航">
             <c:choose>
                 <c:when test="${sessionScope.currentUser.role eq 'ADMIN'}">
+                    <a href="<c:url value='/admin/users'/>">读者管理</a>
                     <a href="<c:url value='/admin/books'/>">图书管理</a>
                     <a href="<c:url value='/admin/loans'/>">借阅管理</a>
                 </c:when>

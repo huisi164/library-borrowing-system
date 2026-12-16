@@ -28,8 +28,6 @@ CREATE DATABASE library_db CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 CREATE DATABASE library_demo_db CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 CREATE USER 'library_app'@'localhost' IDENTIFIED BY 'REPLACE_WITH_LOCAL_PASSWORD';
 CREATE USER 'library_app'@'127.0.0.1' IDENTIFIED BY 'REPLACE_WITH_LOCAL_PASSWORD';
-GRANT SELECT, INSERT, UPDATE ON library_db.* TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
-GRANT SELECT, INSERT, UPDATE ON library_demo_db.* TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 ```
 
 回到项目根目录，在 PowerShell 中导入。先建表，再写入样本。按提示输入对应的 MySQL 密码。
@@ -40,13 +38,43 @@ foreach ($db in 'library_db','library_demo_db') {
         mysql.exe --default-character-set=utf8mb4 -u root -p $db --execute="source $file"
         if ($LASTEXITCODE) { throw "导入失败 $db $file" }
     }
+}
+```
+
+### 已有库升级
+
+已使用三张表的同学先备份。**不要重跑 01、02 或 99**。每个需要升级的库由管理员单独执行一次，下面以演示库为例。旧库升级不改原有用户、图书、借阅数据。
+
+```powershell
+mysql.exe --default-character-set=utf8mb4 -u root -p library_demo_db --execute="source sql/03_add_borrow_archive.sql"
+```
+
+### 新装和升级都要配置应用权限
+
+先建表再授权。用管理员检查 `SHOW GRANTS FOR 'library_app'@'localhost'` 和对应的 `127.0.0.1` 账号。旧模板曾授予库级 SELECT、INSERT、UPDATE。若仍有这些权限，请先授予下列表级权限，再对确实存在旧授权的账号和库收回旧的库级授权。MySQL 权限会叠加。仅配置已创建的账号及目标库。
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.users TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.books TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.borrow_records TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT ON library_db.borrow_record_archive TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.users TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.books TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.borrow_records TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT ON library_demo_db.borrow_record_archive TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+```
+
+例如旧版演示库的 localhost 账号原有上述三项库级授权时，执行 `REVOKE SELECT, INSERT, UPDATE ON library_demo_db.* FROM 'library_app'@'localhost';`。复查 SHOW GRANTS，确认归档表只有 SELECT、INSERT，三张业务表允许 DELETE。应用账号不负责建表。
+
+```powershell
+foreach ($db in 'library_db','library_demo_db') {
     mysql.exe --default-character-set=utf8mb4 --protocol=TCP -h 127.0.0.1 -u library_app -p $db --execute="SHOW TABLES; SELECT username,role FROM users; SELECT title,available_copies FROM books ORDER BY id; SELECT COUNT(*) FROM borrow_records WHERE returned_at IS NULL;"
 }
 ```
 
-预期每库有 3 张表，三体、活着、平凡的世界分别可借 1、2、2 册，reader1 有 1 条在借记录。网站演示账号为 `admin / admin123`、`reader1 / reader123`、`reader2 / reader123`。数据库只存 PBKDF2 哈希。请勿在其他系统复用演示密码。
+预期每库有 4 张表，三体、活着、平凡的世界分别可借 1、2、2 册，reader1 有 1 条在借记录。网站演示账号为 `admin / admin123`、`reader1 / reader123`、`reader2 / reader123`。数据库只存 PBKDF2 哈希。请勿在其他系统复用演示密码。
 
-`library_db` 用于日常开发。`library_demo_db` 留给并发测试。**sql/99_reset_demo.sql 会删除演示库三张表**，仅当演示数据可丢弃且需要重测时由管理员执行，之后只对演示库重导 01、02。
+`library_db` 用于日常开发。`library_demo_db` 留给并发测试。**sql/99_reset_demo.sql 会删除演示库四张表**，仅当演示数据可丢弃且需要重测时由管理员执行，之后只对演示库重导 01、02。
 
 ## 3. 配置 Tomcat 并打包
 
@@ -78,6 +106,8 @@ Copy-Item target\library.war (Join-Path $base 'webapps')
 控制台应显示 Tomcat 9 和 Java 17。`logs/localhost*.log` 应出现 `Library DB ready`。打开 [登录页](http://localhost:8080/library/login)，应显示中文用户名和密码输入框，查看页面源代码可见非空的 `csrfToken`。按 Ctrl+C 停止前台 Tomcat。若出现 404，请先检查 WAR 名称与启动日志，数据库检查失败时核对三个变量和应用账号授权。
 
 ## 4. 开发交接
+
+- A 的读者管理入口为 `/admin/users`，由 B 保留在管理员导航中。C 删除已归还借阅时，在同一事务先保存 `borrow_record_archive(record_id,user_id,book_id,borrowed_at,due_date,returned_at,deleted_at)`，再删除原记录。归档的两个外键禁止删除有历史的读者和图书。
 
 - B 从 main 建 `feature/b-book` 开发，先交付库存 DAO。C 从 main 建 `feature/c-borrow` 开发，事务中使用 B 提供的同一个连接。`DBUtil.getConnection()` 抛出 `SQLException`，连接由创建方关闭。
 - Servlet 继承 `BaseServlet`。GET 调用 `moveFlash(request)` 后用 `render(request, response, "reader/books")` 进入视图。重定向前调用 `flash(request, "success", "操作成功")`。表单错误调用 `clearFlash(request)`，将 `errorMessage` 放在 request。

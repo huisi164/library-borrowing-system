@@ -1,0 +1,68 @@
+联合集成验证记录（2026-12-17）
+====================================
+
+环境：Windows 11；JDK 17.0.21.1（D:\dev\jdk17）；Maven Wrapper 3.9.9；
+      Tomcat 9.0.125（http://127.0.0.1:8080/library）；MySQL 8.4.13（127.0.0.1:3307，库 library_db）。
+
+版本：
+- 本地临时分支 verify/c-integration（提交 4ace58b，仅本地未推送）
+- 合并来源：origin/feature/a-auth 4dff374（A 认证、角色、读者管理、归档表 SQL）
+            origin/feature/b-book-pagination af2fd39（B 图书管理、检索、图书分页）
+            feature/c-borrow 95e1850（C 借阅分页、编辑应还日、归档删除、事务异常；与 f7d8361 代码相同）
+
+一、全量单元测试与打包（命令：mvnw -B clean package）
+--------------------------------------------------
+Tests run: 1,  Failures: 0, Errors: 0, Skipped: 0 -- JdbcBorrowRecordDaoTest
+Tests run: 2,  Failures: 0, Errors: 0, Skipped: 0 -- AuthServiceTest
+Tests run: 15, Failures: 0, Errors: 0, Skipped: 0 -- BookServiceTest
+Tests run: 41, Failures: 0, Errors: 0, Skipped: 0 -- BorrowRecordServiceTest
+Tests run: 5,  Failures: 0, Errors: 0, Skipped: 0 -- ReaderServiceTest
+Tests run: 5,  Failures: 0, Errors: 0, Skipped: 0 -- DemoDatabaseGuardTest
+Tests run: 2,  Failures: 0, Errors: 0, Skipped: 0 -- PasswordUtilTest
+Tests run: 71, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+
+二、部署最新 war 后的 HTTP 冒烟（library_db，种子基线）
+--------------------------------------------------
+GET /login 200
+GET /register 200
+reader1 登录 302 -> /library/books
+reader1 GET /books 200
+reader1 GET /loans 200
+reader1 GET /admin/loans 403
+reader1 GET /admin/users 403
+admin 登录 302 -> /library/admin/books
+admin GET /admin/books 200
+admin GET /admin/loans 200
+admin GET /admin/users 200（读者管理页包含 admin、reader1、reader2）
+admin GET /loans 403
+
+三、最新构建上的借阅完整流程实测（library_db）
+--------------------------------------------------
+基线：books 3 本（1/1、2/2、3/2）；borrow_records 1 条种子未归还（id=1）；archive 0 条。
+1) reader1 POST /loans/borrow bookId=1 -> 302 /library/loans，页面提示“借阅成功”；
+   新增记录 id=2：user_id=2, book_id=1, borrowed_at=2026-12-17 22:29:59, due_date=2026-12-31, returned_at=NULL；
+   book1 available_copies 1 -> 0。
+2) admin GET /admin/loans/edit?recordId=2 -> 200；显示记录号 #2、reader1、三体（作者：刘慈欣）、
+   借出时间 2026-12-17 22:29、当前状态。
+3) admin POST /admin/loans/update recordId=2 dueDate=2026-12-16（早于借出日）-> 400；
+   页面提示“应还日期不能早于借出日期（2026-12-17）”，回显 value="2026-12-16"；库中 due_date 仍为 2026-12-31。
+4) admin POST /admin/loans/update recordId=2 dueDate=2027-01-05 -> 302 /library/admin/loans；
+   DB：id=2 user_id=2 book_id=1 borrowed_at=2026-12-17 22:29:59 due_date=2027-01-05 returned_at=NULL；
+   book1 available_copies 仍为 0（其余字段与库存未变）。
+5) admin POST /admin/loans/return recordId=2 -> 302 /library/admin/loans；
+   DB：returned_at=2026-12-17 22:30:14，due_date 仍为 2027-01-05；book1 available_copies 0 -> 1。
+6) admin POST /admin/loans/delete recordId=2 -> 302 /library/admin/loans，页面提示
+   “已归还记录已归档并删除，库存不变”；
+   DB：borrow_records id=2 行数 0；borrow_record_archive record_id=2（user_id=2, book_id=1,
+   borrowed_at=2026-12-17 22:29:59, due_date=2027-01-05, returned_at=2026-12-17 22:30:14,
+   deleted_at=2026-12-17 22:30:14）；book1 available_copies 仍为 1。
+   库存变化：1 -> 0 -> 0 -> 1 -> 1。
+
+四、清理与基线恢复
+--------------------------------------------------
+仅删除本次实测产生的归档行 record_id=2（原因：种子库演示前需保持纯净）；
+核对结果：books=3，borrow_records=1，borrow_record_archive=0，book1 available_copies=1，未归还记录=1。
+
+说明：并发验收（4 场景）见 concurrency-verify.log；库名保护拒绝测试见 guard-reject-verify.log；
+本文件记录的是最新三支合并构建的单元测试、页面冒烟与借阅写操作实测。

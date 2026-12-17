@@ -3,6 +3,7 @@ package com.example.library.servlet;
 import com.example.library.dao.impl.JdbcBookDao;
 import com.example.library.dao.impl.JdbcBorrowRecordDao;
 import com.example.library.dto.LoginUser;
+import com.example.library.entity.Role;
 import com.example.library.exception.BusinessException;
 import com.example.library.exception.DataAccessException;
 import com.example.library.exception.NotFoundException;
@@ -20,9 +21,8 @@ public final class AdminReturnServlet extends BaseServlet {
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
-        LoginUser user = ServletSupport.currentUser(req);
+        LoginUser user = ServletSupport.requireRole(req, res, Role.ADMIN);
         if (user == null) {
-            res.sendRedirect(req.getContextPath() + "/login?expired=1");
             return;
         }
         Long recordId = ServletSupport.parsePositiveLong(req.getParameter("recordId"));

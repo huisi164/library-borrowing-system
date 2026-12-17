@@ -3,6 +3,7 @@ package com.example.library.servlet;
 import com.example.library.dao.impl.JdbcBookDao;
 import com.example.library.dao.impl.JdbcBorrowRecordDao;
 import com.example.library.dto.LoginUser;
+import com.example.library.entity.Role;
 import com.example.library.exception.BusinessException;
 import com.example.library.exception.DataAccessException;
 import com.example.library.exception.NotFoundException;
@@ -20,9 +21,8 @@ public final class BorrowServlet extends BaseServlet {
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
-        LoginUser user = ServletSupport.currentUser(req);
+        LoginUser user = ServletSupport.requireRole(req, res, Role.READER);
         if (user == null) {
-            res.sendRedirect(req.getContextPath() + "/login?expired=1");
             return;
         }
         Long bookId = ServletSupport.parsePositiveLong(req.getParameter("bookId"));
@@ -31,6 +31,7 @@ public final class BorrowServlet extends BaseServlet {
             return;
         }
         try {
+            // 借阅人只取自 Session，忽略请求里的任何 userId。
             service.borrow(user.getId(), bookId);
             flash(req, "success", "借阅成功");
             res.sendRedirect(req.getContextPath() + "/loans");

@@ -175,9 +175,9 @@ input::placeholder { color: var(--soft); opacity: 1; }
 .empty { padding-block: 42px; text-align: center; border-block: 1px solid var(--line); font: 400 17px/27px var(--song); }
 .loans-table td { font-size: 14px; }
 .loans-table td:first-child { font-weight: 600; }
-.loans.admin .loans-table th:nth-child(2) { width: 18%; }
-.loans.admin .loans-table td:nth-child(2) { color: var(--ink); font-size: 16px; font-weight: 600; }
-.loans.admin .loans-table th:nth-child(7), .loans.admin .loans-table th:nth-child(8) { width: 9%; }
+.loans.admin .loans-table th:nth-child(3) { width: 18%; }
+.loans.admin .loans-table td:nth-child(3) { color: var(--ink); font-size: 16px; font-weight: 600; }
+.loans.admin .loans-table th:nth-child(8), .loans.admin .loans-table th:nth-child(9) { width: 9%; }
 .loans .loans-table td:nth-last-child(n+2) { font-variant-numeric: tabular-nums; }
 
 @media (max-width: 980px) {
@@ -199,15 +199,16 @@ input::placeholder { color: var(--soft); opacity: 1; }
     .loans-table tr td { grid-column: 1; font: 400 13px/21px var(--sans); padding: 0; border: 0;
         color: var(--secondary); }
     .loans-table tr td::before { display: inline-block; min-width: 46px; color: var(--secondary); }
-    .loans.admin .loans-table td:first-child { grid-row: 3; font: 400 13px/21px var(--sans); }
-    .loans.admin .loans-table td:first-child::before { content: "读者"; }
-    .loans.reader .loans-table td:first-child, .loans.admin .loans-table td:nth-child(2) {
+    .loans.admin .loans-table td:first-child { grid-column: 2; grid-row: 2; text-align: right; }
+    .loans.admin .loans-table td:nth-child(2) { grid-row: 3; font: 400 13px/21px var(--sans); }
+    .loans.admin .loans-table td:nth-child(2)::before { content: "读者"; }
+    .loans.reader .loans-table td:first-child, .loans.admin .loans-table td:nth-child(3) {
         grid-row: 1; color: var(--ink); font: 600 16px/22px var(--sans); }
-    .loans.admin .loans-table td:nth-child(3), .loans.reader .loans-table td:nth-child(2) { grid-row: 2; margin-bottom: 7px; }
-    .loans.admin .loans-table td:nth-child(4)::before, .loans.reader .loans-table td:nth-child(3)::before { content: "借出"; }
-    .loans.admin .loans-table td:nth-child(5)::before, .loans.reader .loans-table td:nth-child(4)::before { content: "应还"; }
-    .loans.admin .loans-table td:nth-child(6)::before, .loans.reader .loans-table td:nth-child(5)::before { content: "归还"; }
-    .loans.admin .loans-table td:nth-child(7), .loans.reader .loans-table td:last-child {
+    .loans.admin .loans-table td:nth-child(4), .loans.reader .loans-table td:nth-child(2) { grid-row: 2; margin-bottom: 7px; }
+    .loans.admin .loans-table td:nth-child(5)::before, .loans.reader .loans-table td:nth-child(3)::before { content: "借出"; }
+    .loans.admin .loans-table td:nth-child(6)::before, .loans.reader .loans-table td:nth-child(4)::before { content: "应还"; }
+    .loans.admin .loans-table td:nth-child(7)::before, .loans.reader .loans-table td:nth-child(5)::before { content: "归还"; }
+    .loans.admin .loans-table td:nth-child(8), .loans.reader .loans-table td:last-child {
         grid-row: 1; grid-column: 2; color: var(--ink); text-align: right; }
     .loans.admin .loans-table td:last-child { grid-column: 2; grid-row: 4 / 7; align-self: end; }
 }
@@ -274,3 +275,8 @@ input::placeholder { color: var(--soft); opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; }
 }
+
+.loans .search-form select { max-width: 35%; padding: 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--inset); }
+.loans .table-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.loans .table-actions form { margin-left: 0; }
+.loans .pagination { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-block: 24px; }

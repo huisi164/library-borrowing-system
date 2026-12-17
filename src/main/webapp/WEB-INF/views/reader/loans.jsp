@@ -1,10 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
-<%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
-<c:set var="activeCount" value="${0}"/>
-<c:forEach var="loan" items="${requestScope.borrowRecords}">
-    <c:if test="${empty loan.returnedAtText}"><c:set var="activeCount" value="${activeCount+1}"/></c:if>
-</c:forEach>
 <!doctype html>
 <html lang="zh-CN">
 <head>
@@ -26,10 +21,31 @@
         <a class="add" href="<c:url value='/books'/>" aria-label="去借书"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#books"/></svg><span>去借书</span></a>
     </div>
     <p class="voice"><span aria-hidden="true" class="ribbon"></span>每本书可借 14 天，逾期后仍可到柜台归还。</p>
-    <div class="list-heading"><span>全部记录 · ${fn:length(requestScope.borrowRecords)} 条</span><span>在借 <b>${activeCount}</b> 册</span></div>
+    <form class="search-form" method="get" action="<c:url value='/loans'/>">
+        <input type="search" name="q" aria-label="搜索借阅记录" maxlength="100" value="<c:out value='${requestScope.keyword}'/>"
+               placeholder="按书名筛选">
+        <select name="status" aria-label="按状态筛选">
+            <option value="all" ${requestScope.statusFilter eq 'all' ? 'selected' : ''}>全部状态</option>
+            <option value="active" ${requestScope.statusFilter eq 'active' ? 'selected' : ''}>借阅中</option>
+            <option value="overdue" ${requestScope.statusFilter eq 'overdue' ? 'selected' : ''}>已逾期</option>
+            <option value="returned" ${requestScope.statusFilter eq 'returned' ? 'selected' : ''}>已归还</option>
+        </select>
+        <button class="button-link" type="submit">筛选</button>
+        <c:if test="${not empty requestScope.keyword or requestScope.statusFilter ne 'all'}">
+            <a class="plain-link" href="<c:url value='/loans'/>">清空条件</a>
+        </c:if>
+    </form>
+    <div class="list-heading"><span>共 <b>${totalCount}</b> 条</span></div>
     <c:choose>
         <c:when test="${empty requestScope.borrowRecords}">
-            <p class="empty">还没有借阅记录，去图书列表挑一本吧。</p>
+            <p class="empty">
+                <c:choose>
+                    <c:when test="${not empty requestScope.keyword or requestScope.statusFilter ne 'all'}">
+                        没有符合条件的借阅记录，可调整关键词或状态后重试。
+                    </c:when>
+                    <c:otherwise>还没有借阅记录，去图书列表挑一本吧。</c:otherwise>
+                </c:choose>
+            </p>
         </c:when>
         <c:otherwise>
             <div class="table-wrap">
@@ -60,6 +76,7 @@
                     </tbody>
                 </table>
             </div>
+            <jsp:include page="../common/loan-pagination.jsp"/>
         </c:otherwise>
     </c:choose>
 </main>

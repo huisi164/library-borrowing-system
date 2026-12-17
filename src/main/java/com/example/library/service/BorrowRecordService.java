@@ -2,6 +2,7 @@ package com.example.library.service;
 
 import com.example.library.dao.BookDao;
 import com.example.library.dao.BorrowRecordDao;
+import com.example.library.dto.BorrowRecordPage;
 import com.example.library.dto.BorrowRecordRow;
 import com.example.library.dto.BorrowRecordView;
 import com.example.library.entity.Book;
@@ -9,6 +10,7 @@ import com.example.library.entity.BorrowRecord;
 import com.example.library.exception.BusinessException;
 import com.example.library.exception.DataAccessException;
 import com.example.library.exception.NotFoundException;
+import com.example.library.exception.ValidationException;
 import com.example.library.util.ConnectionSource;
 import com.example.library.util.DBUtil;
 import java.sql.Connection;
@@ -19,8 +21,15 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public final class BorrowRecordService {
     public static final String MSG_BOOK_NOT_FOUND = "图书不存在";
@@ -30,10 +39,20 @@ public final class BorrowRecordService {
     public static final String MSG_ALREADY_RETURNED = "该记录已归还";
     public static final String MSG_CONFLICT = "操作冲突，请重试";
     public static final String MSG_BOOK_DATA_ERROR = "图书数据异常，无法办理归还";
+    public static final String MSG_RETURNED_NOT_EDITABLE = "已归还的记录不能编辑";
+    public static final String MSG_DELETE_NEEDS_RETURN = "请先归还图书";
+
+    public static final String STATUS_ALL = "all";
+    public static final String STATUS_ACTIVE = "active";
+    public static final String STATUS_OVERDUE = "overdue";
+    public static final String STATUS_RETURNED = "returned";
+    public static final int MAX_KEYWORD_LENGTH = 100;
 
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
     private static final DateTimeFormatter DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("uuuu-MM-dd")
+            .withResolverStyle(ResolverStyle.STRICT);
+    private static final Logger LOGGER = Logger.getLogger(BorrowRecordService.class.getName());
 
     private final BookDao bookDao;
     private final BorrowRecordDao borrowRecordDao;
@@ -57,9 +76,7 @@ public final class BorrowRecordService {
         if (book == null) {
             throw new NotFoundException(MSG_BOOK_NOT_FOUND);
         }
-        Connection conn = openConnection();
-        try {
-            conn.setAutoCommit(false);
+        inTransaction("借阅", "借阅失败", MSG_DUPLICATE_BORROW, conn -> {
             int decremented = bookDao.decrementAvailable(conn, bookId);
             if (decremented != 1) {
                 throw new BusinessException(MSG_BOOK_UNAVAILABLE);
@@ -71,28 +88,12 @@ public final class BorrowRecordService {
             if (inserted != 1) {
                 throw new DataAccessException("写入借阅记录失败");
             }
-            conn.commit();
-        } catch (BusinessException | NotFoundException e) {
-            rollbackQuietly(conn);
-            throw e;
-        } catch (RuntimeException e) {
-            boolean rolledBack = rollbackQuietly(conn);
-            throw translateFailure(e, rolledBack, MSG_DUPLICATE_BORROW, "借阅失败");
-        } catch (SQLException e) {
-            boolean rolledBack = rollbackQuietly(conn);
-            if (rolledBack && isRetryableConflict(e)) {
-                throw new BusinessException(MSG_CONFLICT);
-            }
-            throw new DataAccessException("借阅失败", e);
-        } finally {
-            closeQuietly(conn);
-        }
+            return null;
+        });
     }
 
     public void returnBook(long recordId) {
-        Connection conn = openConnection();
-        try {
-            conn.setAutoCommit(false);
+        inTransaction("归还", "归还失败", null, conn -> {
             Long bookId = borrowRecordDao.findBookId(conn, recordId);
             if (bookId == null) {
                 throw new NotFoundException(MSG_RECORD_NOT_FOUND);
@@ -109,68 +110,216 @@ public final class BorrowRecordService {
             if (incremented != 1) {
                 throw new DataAccessException("恢复库存失败，库存不能超过总册数");
             }
-            conn.commit();
-        } catch (BusinessException | NotFoundException e) {
-            rollbackQuietly(conn);
-            throw e;
-        } catch (RuntimeException e) {
-            boolean rolledBack = rollbackQuietly(conn);
-            throw translateFailure(e, rolledBack, null, "归还失败");
-        } catch (SQLException e) {
-            boolean rolledBack = rollbackQuietly(conn);
-            if (rolledBack && isRetryableConflict(e)) {
-                throw new BusinessException(MSG_CONFLICT);
+            return null;
+        });
+    }
+
+    /**
+     * 仅更新未归还记录的应还日期。日期校验在写库前完成；UPDATE 带 returned_at IS NULL 条件，
+     * 与归还并发时若归还先提交，则影响 0 行并回滚提示已归还。库存和归还状态均不会被修改。
+     */
+    public void updateDueDate(long recordId, String rawDueDate) {
+        LocalDate dueDate = parseDueDate(rawDueDate);
+        inTransaction("修改应还日期", "修改应还日期失败", null, conn -> {
+            BorrowRecord record = borrowRecordDao.findById(conn, recordId);
+            if (record == null) {
+                throw new NotFoundException(MSG_RECORD_NOT_FOUND);
             }
-            throw new DataAccessException("归还失败", e);
-        } finally {
-            closeQuietly(conn);
+            if (record.getReturnedAt() != null) {
+                throw new BusinessException(MSG_RETURNED_NOT_EDITABLE);
+            }
+            LocalDate borrowedDate = record.getBorrowedAt().toLocalDate();
+            if (dueDate.isBefore(borrowedDate)) {
+                throw new ValidationException(
+                        "应还日期不能早于借出日期（" + borrowedDate.format(DATE_FORMAT) + "）", "dueDate");
+            }
+            int updated = borrowRecordDao.updateDueDate(conn, recordId, dueDate);
+            if (updated != 1) {
+                // 兼容驱动默认 useAffectedRows=true：同值保存返回 0 行时重新加锁确认当前状态。
+                BorrowRecord latest = borrowRecordDao.lockById(conn, recordId);
+                if (latest == null) {
+                    throw new NotFoundException(MSG_RECORD_NOT_FOUND);
+                }
+                if (latest.getReturnedAt() != null) {
+                    // 记录存在但条件更新未命中，只可能是并发归还先提交。
+                    throw new BusinessException(MSG_RETURNED_NOT_EDITABLE);
+                }
+                if (!dueDate.equals(latest.getDueDate())) {
+                    throw new DataAccessException("修改应还日期未生效");
+                }
+            }
+            return null;
+        });
+    }
+
+    /** 管理员编辑表单：只允许未归还记录进入编辑页。 */
+    public BorrowRecordView getForEdit(long recordId) {
+        BorrowRecordRow row = borrowRecordDao.findRowById(recordId);
+        if (row == null) {
+            throw new NotFoundException(MSG_RECORD_NOT_FOUND);
         }
+        BorrowRecordView view = toView(row, LocalDate.now(clock));
+        if (!view.isReturnable()) {
+            throw new BusinessException(MSG_RETURNED_NOT_EDITABLE);
+        }
+        return view;
     }
 
-    public List<BorrowRecordView> listForReader(long userId) {
-        return toViews(borrowRecordDao.findByUser(userId));
+    /**
+     * 归档删除：同一事务内先按 ID 锁定并复核归还状态，写入归档表后从业务表删除。
+     * 两步都影响 1 行才提交，任一步失败整体回滚；全程不触碰库存。
+     */
+    public void deleteReturned(long recordId) {
+        inTransaction("删除借阅记录", "删除借阅记录失败", null, conn -> {
+            BorrowRecord record = borrowRecordDao.lockById(conn, recordId);
+            if (record == null) {
+                throw new NotFoundException(MSG_RECORD_NOT_FOUND);
+            }
+            if (record.getReturnedAt() == null) {
+                throw new BusinessException(MSG_DELETE_NEEDS_RETURN);
+            }
+            LocalDateTime deletedAt = LocalDateTime.now(clock);
+            int archived = borrowRecordDao.archive(conn, record, deletedAt);
+            if (archived != 1) {
+                throw new DataAccessException("归档借阅记录失败");
+            }
+            int deleted = borrowRecordDao.deleteReturned(conn, recordId);
+            if (deleted != 1) {
+                throw new DataAccessException("删除借阅记录失败");
+            }
+            return null;
+        });
     }
 
-    public List<BorrowRecordView> listForAdmin() {
-        return toViews(borrowRecordDao.findAll());
+    /** 读者借阅分页：范围强制限定为当前 Session 用户，忽略任何来自客户端的其他用户 ID。 */
+    public BorrowRecordPage listForReader(long userId, String rawKeyword, String rawStatus, String rawPage) {
+        String keyword = normalizeKeyword(rawKeyword);
+        String status = normalizeStatus(rawStatus);
+        long requestedPage = parsePage(rawPage);
+        LocalDate today = LocalDate.now(clock);
+        long total = borrowRecordDao.countForReader(userId, keyword, status, today);
+        long pages = BorrowRecordPage.pageCount(total);
+        long page = Math.min(requestedPage, pages);
+        List<BorrowRecordRow> rows = total == 0 ? List.of()
+                : borrowRecordDao.findPageForReader(userId, keyword, status, today,
+                (page - 1) * BorrowRecordPage.SIZE, BorrowRecordPage.SIZE);
+        return new BorrowRecordPage(toViews(rows, today), total, page, pages, keyword, status);
     }
 
-    private List<BorrowRecordView> toViews(List<BorrowRecordRow> rows) {
+    /** 管理员借阅分页：可查看全体读者，关键词匹配读者名或书名。 */
+    public BorrowRecordPage listForAdmin(String rawKeyword, String rawStatus, String rawPage) {
+        String keyword = normalizeKeyword(rawKeyword);
+        String status = normalizeStatus(rawStatus);
+        long requestedPage = parsePage(rawPage);
+        LocalDate today = LocalDate.now(clock);
+        long total = borrowRecordDao.countForAdmin(keyword, status, today);
+        long pages = BorrowRecordPage.pageCount(total);
+        long page = Math.min(requestedPage, pages);
+        List<BorrowRecordRow> rows = total == 0 ? List.of()
+                : borrowRecordDao.findPageForAdmin(keyword, status, today,
+                (page - 1) * BorrowRecordPage.SIZE, BorrowRecordPage.SIZE);
+        return new BorrowRecordPage(toViews(rows, today), total, page, pages, keyword, status);
+    }
+
+    private List<BorrowRecordView> toViews(List<BorrowRecordRow> rows, LocalDate today) {
         List<BorrowRecordView> views = new ArrayList<>();
         if (rows == null) {
             return views;
         }
-        LocalDate today = LocalDate.now(clock);
         for (BorrowRecordRow row : rows) {
-            String statusText;
-            String statusCode;
-            if (row.getReturnedAt() != null) {
-                statusText = "已归还";
-                statusCode = "returned";
-            } else if (today.isAfter(row.getDueDate())) {
-                statusText = "已逾期";
-                statusCode = "overdue";
-            } else {
-                statusText = "借阅中";
-                statusCode = "active";
-            }
-            views.add(new BorrowRecordView(
-                    row.getId(),
-                    row.getBookId(),
-                    row.getBookTitle(),
-                    row.getBookAuthor(),
-                    row.getUsername(),
-                    formatDateTime(row.getBorrowedAt()),
-                    row.getDueDate() == null ? "" : row.getDueDate().format(DATE_FORMAT),
-                    formatDateTime(row.getReturnedAt()),
-                    statusText,
-                    statusCode));
+            views.add(toView(row, today));
         }
         return views;
     }
 
+    private BorrowRecordView toView(BorrowRecordRow row, LocalDate today) {
+        String statusText;
+        String statusCode;
+        if (row.getReturnedAt() != null) {
+            statusText = "已归还";
+            statusCode = STATUS_RETURNED;
+        } else if (today.isAfter(row.getDueDate())) {
+            statusText = "已逾期";
+            statusCode = STATUS_OVERDUE;
+        } else {
+            statusText = "借阅中";
+            statusCode = STATUS_ACTIVE;
+        }
+        return new BorrowRecordView(
+                row.getId(),
+                row.getBookId(),
+                row.getBookTitle(),
+                row.getBookAuthor(),
+                row.getUsername(),
+                formatDateTime(row.getBorrowedAt()),
+                row.getDueDate() == null ? "" : row.getDueDate().format(DATE_FORMAT),
+                formatDateTime(row.getReturnedAt()),
+                statusText,
+                statusCode);
+    }
+
     private static String formatDateTime(LocalDateTime value) {
         return value == null ? "" : value.format(DATE_TIME_FORMAT);
+    }
+
+    private static String normalizeKeyword(String rawKeyword) {
+        String keyword = rawKeyword == null ? "" : rawKeyword.trim();
+        if (keyword.length() > MAX_KEYWORD_LENGTH) {
+            throw new ValidationException("搜索关键词不能超过 " + MAX_KEYWORD_LENGTH + " 个字符", "q");
+        }
+        return keyword;
+    }
+
+    private static String normalizeStatus(String rawStatus) {
+        if (rawStatus == null) {
+            return STATUS_ALL;
+        }
+        String status = rawStatus.trim();
+        if (status.isEmpty()) {
+            return STATUS_ALL;
+        }
+        switch (status) {
+            case STATUS_ALL:
+            case STATUS_ACTIVE:
+            case STATUS_OVERDUE:
+            case STATUS_RETURNED:
+                return status;
+            default:
+                throw new ValidationException("状态筛选只能是 all、active、overdue、returned", "status");
+        }
+    }
+
+    private static long parsePage(String rawPage) {
+        if (rawPage == null) {
+            return 1L;
+        }
+        if (!rawPage.matches("[0-9]+")) {
+            throw new ValidationException("页码必须是正整数", "page");
+        }
+        try {
+            long page = Long.parseLong(rawPage);
+            if (page <= 0) {
+                throw new ValidationException("页码必须是正整数", "page");
+            }
+            return page;
+        } catch (NumberFormatException e) {
+            throw new ValidationException("页码过大", "page");
+        }
+    }
+
+    private static LocalDate parseDueDate(String rawDueDate) {
+        if (rawDueDate == null || rawDueDate.trim().isEmpty()) {
+            throw new ValidationException("应还日期不能为空，请按 yyyy-MM-dd 填写", "dueDate");
+        }
+        String value = rawDueDate.trim();
+        if (!value.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            throw new ValidationException("应还日期格式应为 yyyy-MM-dd，例如 2026-12-30", "dueDate");
+        }
+        try {
+            return LocalDate.parse(value, DATE_FORMAT);
+        } catch (DateTimeParseException e) {
+            throw new ValidationException("应还日期不是有效日期，请检查年月日", "dueDate");
+        }
     }
 
     private Connection openConnection() {
@@ -186,61 +335,131 @@ public final class BorrowRecordService {
         return conn;
     }
 
-    private RuntimeException translateFailure(RuntimeException e, boolean rolledBack,
-                                              String duplicateMessage, String fallbackMessage) {
-        if (duplicateMessage != null && isDuplicateKey(e)) {
-            return new BusinessException(duplicateMessage);
+    /**
+     * 统一事务边界：任何失败只尝试一次回滚。回滚成功后业务异常原样上抛、死锁转重试提示、
+     * 重复借阅仅认 uk_borrow_active_book；回滚失败或提交失败一律按数据库故障转
+     * DataAccessException，并用 suppressed 保留回滚异常，原始异常保留为 cause。
+     */
+    private <T> T inTransaction(String action, String fallbackMessage, String duplicateMessage,
+                                TransactionBody<T> body) {
+        Connection conn = openConnection();
+        boolean commitAttempted = false;
+        try {
+            conn.setAutoCommit(false);
+            T result = body.execute(conn);
+            commitAttempted = true;
+            conn.commit();
+            return result;
+        } catch (RuntimeException | SQLException failure) {
+            if (commitAttempted) {
+                LOGGER.log(Level.SEVERE, action + "提交事务失败", failure);
+            }
+            SQLException rollbackFailure = rollbackQuietly(conn);
+            if (rollbackFailure != null) {
+                LOGGER.log(Level.SEVERE, action + "回滚事务失败", rollbackFailure);
+                DataAccessException translated = new DataAccessException(fallbackMessage, failure);
+                translated.addSuppressed(rollbackFailure);
+                throw translated;
+            }
+            throw translateFailure(failure, fallbackMessage, duplicateMessage);
+        } finally {
+            closeQuietly(conn);
         }
-        if (rolledBack && isRetryableConflict(e)) {
-            return new BusinessException(MSG_CONFLICT);
-        }
-        if (e instanceof DataAccessException || e instanceof BusinessException || e instanceof NotFoundException) {
-            return e;
-        }
-        return new DataAccessException(fallbackMessage, e);
     }
 
+    /** 仅在确认回滚成功后调用：业务异常原样上抛，唯一键/死锁按条件转换，其余按数据库故障处理。 */
+    private static RuntimeException translateFailure(Throwable failure, String fallbackMessage,
+                                                     String duplicateMessage) {
+        if (failure instanceof SQLException sqlFailure) {
+            LOGGER.log(Level.SEVERE, "数据库操作失败", sqlFailure);
+            return new DataAccessException(fallbackMessage, sqlFailure);
+        }
+        RuntimeException original = (RuntimeException) failure;
+        if (original instanceof BusinessException || original instanceof NotFoundException) {
+            return original;
+        }
+        if (original instanceof DataAccessException dataAccess) {
+            if (duplicateMessage != null && isDuplicateKey(dataAccess)) {
+                return new BusinessException(duplicateMessage, dataAccess);
+            }
+            if (isRetryableConflict(dataAccess)) {
+                return new BusinessException(MSG_CONFLICT, dataAccess);
+            }
+            return dataAccess;
+        }
+        if (isRetryableConflict(original)) {
+            return new BusinessException(MSG_CONFLICT, original);
+        }
+        return new DataAccessException(fallbackMessage, original);
+    }
+
+    /** 只有 MySQL 1062 等唯一键冲突且消息明确命中 uk_borrow_active_book 才返回 true。 */
     private static boolean isDuplicateKey(Throwable error) {
-        Throwable current = error;
-        while (current != null) {
-            if (current instanceof SQLException sql) {
-                if (sql.getErrorCode() == 1062 || "23505".equals(sql.getSQLState())) {
-                    return true;
-                }
+        for (SQLException sql : allSqlExceptions(error)) {
+            if (!isDuplicateSql(sql)) {
+                continue;
             }
-            if (current instanceof java.sql.SQLIntegrityConstraintViolationException sql && sql.getErrorCode() == 0) {
-                // 测试替身可能省略错误码，此时 SQLState 23000 视为唯一键冲突
-                if ("23000".equals(sql.getSQLState())) {
-                    return true;
-                }
+            String message = sql.getMessage();
+            if (message != null && message.contains("uk_borrow_active_book")) {
+                return true;
             }
-            current = current.getCause();
         }
         return false;
+    }
+
+    private static boolean isDuplicateSql(SQLException sql) {
+        if (sql.getErrorCode() == 1062 || "23505".equals(sql.getSQLState())) {
+            return true;
+        }
+        // 测试替身可能省略错误码，只在明确的完整性约束异常上按 SQLState 23000 识别
+        return sql instanceof SQLIntegrityConstraintViolationException
+                && sql.getErrorCode() == 0 && "23000".equals(sql.getSQLState());
     }
 
     private static boolean isRetryableConflict(Throwable error) {
-        Throwable current = error;
-        while (current != null) {
-            if (current instanceof SQLException sql) {
-                if (sql.getErrorCode() == 1213 || "40001".equals(sql.getSQLState())) {
-                    return true;
-                }
+        for (SQLException sql : allSqlExceptions(error)) {
+            if (sql.getErrorCode() == 1213 || "40001".equals(sql.getSQLState())) {
+                return true;
             }
-            current = current.getCause();
         }
         return false;
     }
 
-    private static boolean rollbackQuietly(Connection conn) {
+    private static List<SQLException> allSqlExceptions(Throwable error) {
+        List<SQLException> found = new ArrayList<>();
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        java.util.ArrayDeque<Throwable> pending = new java.util.ArrayDeque<>();
+        if (error != null) {
+            pending.push(error);
+        }
+        while (!pending.isEmpty()) {
+            Throwable current = pending.pop();
+            if (!visited.add(current)) {
+                continue;
+            }
+            if (current instanceof SQLException sql) {
+                found.add(sql);
+                if (sql.getNextException() != null) {
+                    pending.push(sql.getNextException());
+                }
+            }
+            if (current.getCause() != null) {
+                pending.push(current.getCause());
+            }
+        }
+        return found;
+    }
+
+    /** 返回 null 表示回滚成功；非 null 为回滚异常，由调用方附加到原始异常。 */
+    private static SQLException rollbackQuietly(Connection conn) {
         if (conn == null) {
-            return false;
+            return null;
         }
         try {
             conn.rollback();
-            return true;
+            return null;
         } catch (SQLException e) {
-            return false;
+            return e;
         }
     }
 
@@ -253,5 +472,10 @@ public final class BorrowRecordService {
         } catch (SQLException ignored) {
             // 关闭连接失败不覆盖原始业务异常
         }
+    }
+
+    @FunctionalInterface
+    private interface TransactionBody<T> {
+        T execute(Connection conn) throws SQLException;
     }
 }

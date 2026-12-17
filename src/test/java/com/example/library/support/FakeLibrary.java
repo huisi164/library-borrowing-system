@@ -43,6 +43,7 @@ public final class FakeLibrary {
         public final int total;
         public int available;
         public boolean active;
+        public Long categoryId;
 
         BookState(long id, String title, String author, int total, int available) {
             this(id, title, author, total, available, true);
@@ -58,7 +59,9 @@ public final class FakeLibrary {
         }
 
         BookState copy() {
-            return new BookState(id, title, author, total, available, active);
+            BookState copy = new BookState(id, title, author, total, available, active);
+            copy.categoryId = categoryId;
+            return copy;
         }
     }
 
@@ -67,6 +70,7 @@ public final class FakeLibrary {
         public final long userId;
         public final long bookId;
         public final LocalDateTime borrowedAt;
+        public String reminder;
         public LocalDate dueDate;
         public LocalDateTime returnedAt;
 
@@ -80,7 +84,9 @@ public final class FakeLibrary {
         }
 
         RecordState copy() {
-            return new RecordState(id, userId, bookId, borrowedAt, dueDate, returnedAt);
+            RecordState copy = new RecordState(id, userId, bookId, borrowedAt, dueDate, returnedAt);
+            copy.reminder = reminder;
+            return copy;
         }
     }
 
@@ -256,7 +262,7 @@ public final class FakeLibrary {
             if (state == null) {
                 return null;
             }
-            return new Book(state.id, state.title, state.author, state.total, state.available, state.active);
+            return new Book(state.id, state.title, state.author, state.total, state.available, state.active, state.categoryId, null);
         }
 
         @Override
@@ -270,8 +276,9 @@ public final class FakeLibrary {
         }
 
         @Override
-        public BookPage searchPage(String keyword, boolean activeOnly, long requestedPage) {
+        public BookPage searchPage(String keyword, boolean activeOnly, long requestedPage, Long categoryId) {
             List<Book> matches = search(keyword, activeOnly);
+            if (categoryId != null) matches.removeIf(book -> !categoryId.equals(book.getCategoryId()));
             long pages = BookPage.pageCount(matches.size());
             long number = Math.min(requestedPage, pages);
             int start = (int) ((number - 1) * BookPage.SIZE);
@@ -292,7 +299,7 @@ public final class FakeLibrary {
                         && !state.title.contains(keyword) && !state.author.contains(keyword)) {
                     continue;
                 }
-                result.add(new Book(state.id, state.title, state.author, state.total, state.available, state.active));
+                result.add(new Book(state.id, state.title, state.author, state.total, state.available, state.active, state.categoryId, null));
             }
             return result;
         }
@@ -303,11 +310,12 @@ public final class FakeLibrary {
             db.ops.add("insertBook:" + id);
             db.books.put(id, new BookState(id, book.getTitle(), book.getAuthor(),
                     book.getTotalCopies(), book.getTotalCopies()));
+            db.books.get(id).categoryId = book.getCategoryId();
             return 1;
         }
 
         @Override
-        public int updateMeta(long bookId, String title, String author) {
+        public int updateMeta(long bookId, String title, String author, Long categoryId) {
             db.ops.add("updateMeta:" + bookId);
             BookState state = db.books.get(bookId);
             if (state == null) {
@@ -315,6 +323,7 @@ public final class FakeLibrary {
             }
             state.title = title;
             state.author = author;
+            state.categoryId = categoryId;
             return 1;
         }
 
@@ -455,6 +464,7 @@ public final class FakeLibrary {
                 return 0;
             }
             record.returnedAt = now;
+            record.reminder = null;
             return 1;
         }
 
@@ -487,6 +497,7 @@ public final class FakeLibrary {
                 return 0;
             }
             record.dueDate = dueDate;
+            record.reminder = null;
             return 1;
         }
 
@@ -519,6 +530,14 @@ public final class FakeLibrary {
                 return 0;
             }
             db.records.remove(record);
+            return 1;
+        }
+
+        @Override
+        public int setReminder(long id, String message, LocalDate today) {
+            RecordState record = db.record(id);
+            if (record == null || record.returnedAt != null || !today.isAfter(record.dueDate)) return 0;
+            record.reminder = message;
             return 1;
         }
 
@@ -618,7 +637,7 @@ public final class FakeLibrary {
                     db.usernames.get(record.userId),
                     book == null ? "" : book.title,
                     book == null ? "" : book.author,
-                    record.borrowedAt, record.dueDate, record.returnedAt);
+                    record.borrowedAt, record.dueDate, record.returnedAt, record.reminder);
         }
 
         private static BorrowRecord toEntity(RecordState record) {

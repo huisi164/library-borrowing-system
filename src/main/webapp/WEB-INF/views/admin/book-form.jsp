@@ -10,6 +10,7 @@
     <title>图书信息 · 图书借阅管理系统</title>
     <link rel="preload" href="<c:url value='/assets/fonts/library-serif.woff2'/>" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<c:url value='/assets/css/style.css'/>">
+    <link rel="stylesheet" href="<c:url value='/assets/css/course.css'/>">
     <script defer src="<c:url value='/assets/interface.js'/>"></script>
 </head>
 <body class="library">
@@ -19,7 +20,7 @@
 <main class="editor">
     <a class="back" href="<c:url value='/admin/books'/>"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#back"/></svg>图书管理</a>
     <h1>${bookForm.edit ? '编辑图书' : '新增图书'}</h1>
-    <p class="voice">${bookForm.edit ? '修改书名或作者，库存会随借还自动更新。' : '录入馆藏信息，新增图书将直接上架。'}</p>
+    <p class="voice">${bookForm.edit ? '修改书名、作者或分类，库存会随借还自动更新。' : '录入馆藏信息，新增图书将直接上架。'}</p>
     <c:if test="${not empty requestScope.errorMessage}">
         <p class="form-error" role="alert"><c:out value="${requestScope.errorMessage}"/></p>
     </c:if>
@@ -35,6 +36,14 @@
         <label>作者
             <input type="text" name="author" maxlength="100" required
                    value="<c:out value='${bookForm.author}'/>">
+        </label>
+        <label>图书分类
+            <select class="category-choice" name="categoryId">
+                <option value="">未分类</option>
+                <c:forEach var="item" items="${categories}">
+                    <option value="${item.id}" ${bookForm.categoryId eq item.id.toString() ? 'selected' : ''}><c:out value="${item.name}"/></option>
+                </c:forEach>
+            </select>
         </label>
         <c:choose>
             <c:when test="${bookForm.edit}">

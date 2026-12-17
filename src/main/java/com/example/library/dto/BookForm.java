@@ -5,6 +5,11 @@ package com.example.library.dto;
  */
 public final class BookForm {
     private String bookId = "";
+    // null 表示旧表单未提交该字段，空字符串表示主动取消分类。
+    private String categoryId;
+    public String getCategoryId() { return categoryId; }
+    public void setCategoryId(String value) { categoryId = value; }
+
     private String title = "";
     private String author = "";
     private String totalCopies = "";
@@ -34,7 +39,7 @@ public final class BookForm {
     public String getTotalCopies() { return totalCopies; }
     public void setTotalCopies(String totalCopies) { this.totalCopies = totalCopies == null ? "" : totalCopies; }
 
-    /** 编辑态只允许改书名和作者，总册数以数据库为准。 */
+    /** 编辑态只允许改书名、作者和分类，总册数以数据库为准。 */
     public boolean isEdit() {
         return !bookId.isEmpty();
     }

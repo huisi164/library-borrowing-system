@@ -2,34 +2,48 @@
 
 Java Web 课程小组项目。A 负责部署、注册、登录权限与读者管理，B 负责图书管理与检索，C 负责借还和事务。
 
-**本分支支持读者注册、登录退出、角色权限、读者管理和条件分页。** 公开注册入口 `/register`，管理端读者列表 `/admin/users`。 管理员进入 `/admin/books`，读者进入 `/books`。在图书和借还 Servlet 注册前，对应页面显示登录成功、角色和退出按钮。拟用答辩标签为 `v1.0-final`，通过联合验收后再发布。
+本地整合版使用 JSP、EL、JSTL、Servlet 和 JDBC。读者可注册、检索、借阅并接收站内逾期提醒。管理员可维护读者、图书、分类、借还记录和分时段统计报表。注册入口为 /register，管理员首页为 /admin/books，读者首页为 /books。
+
+| 演示账号 | 密码 | 建议操作 |
+| --- | --- | --- |
+| admin | admin123 | 图书管理 → 分类管理。借阅管理 → 借阅统计 |
+| reader1 | reader123 | 查找图书 → 选择分类和关键词。我的借阅 → 查看《平凡的世界》 |
+| reader2 | reader123 | 验证其他读者的记录和留言不可见 |
+
+[项目说明、E-R 图和借还时序](docs/project-report.md) · [本轮复验与答辩操作](docs/course-acceptance.md)
 
 ## 1. 准备环境
 
 A 在 Windows 上验证了 Microsoft OpenJDK 17.0.21.1、Tomcat 9.0.109、MySQL 8.4.11 和 Maven 3.9.9。项目使用 `javax.servlet`，请选 Tomcat 9。仅在本机开发使用演示数据。首次构建需要联网。设置 `JAVA_HOME`、`CATALINA_HOME`，将 JDK 和 MySQL 的 `bin` 加入 PATH，确认 8080、3306 端口可用。独立 Tomcat 实例请同时设置 `CATALINA_BASE`。
 
-在 PowerShell 中克隆并进入仓库。已有仓库的组员请先保存本地修改并同步 `main`。
+在 PowerShell 中进入本次交付的源码根目录，确认可见 pom.xml、src 和 sql。仅使用已包含本轮改动的版本。
 
 ```powershell
-git clone https://github.com/huisi164/library-borrowing-system.git
-Set-Location library-borrowing-system
 java -version
 .\mvnw.cmd -v
 ```
 
-两个命令都应该显示 Java 17。若 #6 尚未合入，请从干净克隆执行 `git switch feature/a-auth` 验收 A 的功能。首次验收可运行 `git switch --detach v0.1-skeleton` 检查指定版本。开发前切回 `main`，执行 `git pull --ff-only`，再创建自己的功能分支。
+两个命令都应显示 Java 17。项目使用 Java 17 的 record 和文本块。已安装 Maven 3.9 时也可直接使用 mvn。构建会将 WEB-INF 下的 web.xml、JSP、编译后的 classes 以及依赖放入 target/library.war。WEB-INF/lib 包含 JSTL 1.2、MySQL Connector/J 8.4.0 及其依赖 protobuf-java 3.25.1。Servlet API 4.0.1 由 Tomcat 9 提供，JUnit 5.11.4 只用于测试。
 
 ## 2. 数据库准备
 
-### 全新安装
+以下三条路径按实际情况选择一条，之后都要配置应用账号和权限。使用 MySQL 8.4 客户端和服务端，检查端口和目标实例。若本机使用非默认端口，请给 mysql.exe 增加 -h 127.0.0.1 -P 端口号，并同步调整 JDBC 地址。
 
-在本机 MySQL 8.4 的管理员会话执行以下 SQL。先将两处密码占位符换成相同的本机随机密码。若库或用户已存在，请先核对数据与权限，避免在已有数据上重复初始化。
+### 一键重建独立演示库
+
+**会删除 library_demo_db 的七张项目表及其数据。只在允许清空的演示实例执行。** 从项目根目录运行，脚本创建演示库，清理旧表，按顺序调用建表和初始化脚本。不操作 library_db。单库演示时后续授权和 JDBC URL 均选择 library_demo_db。
+
+```powershell
+mysql.exe --default-character-set=utf8mb4 -u root -p --execute="source sql/rebuild-demo.sql"
+```
+
+### 创建全新空库并保留其他数据库
+
+在本机 MySQL 8.4 的管理员会话执行以下 SQL。若库或用户已存在，请先核对数据与权限，避免在已有数据上重复初始化。
 
 ```sql
 CREATE DATABASE library_db CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 CREATE DATABASE library_demo_db CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-CREATE USER 'library_app'@'localhost' IDENTIFIED BY 'REPLACE_WITH_LOCAL_PASSWORD';
-CREATE USER 'library_app'@'127.0.0.1' IDENTIFIED BY 'REPLACE_WITH_LOCAL_PASSWORD';
 ```
 
 回到项目根目录，在 PowerShell 中导入。先建表，再写入样本。按提示输入对应的 MySQL 密码。
@@ -45,28 +59,44 @@ foreach ($db in 'library_db','library_demo_db') {
 
 ### 已有库升级
 
-已使用三张表的同学先备份。**不要重跑 01、02 或 99**。每个需要升级的库由管理员单独执行一次，下面以演示库为例。旧库升级不改原有用户、图书、借阅数据。
+先备份、停应用并确认库名。三表旧库先执行 03，已有归档表的四表库直接执行 04。两个脚本都以所选数据库为目标，示例以 library_demo_db 为例。七表库和全新安装跳过本节。
 
 ```powershell
 mysql.exe --default-character-set=utf8mb4 -u root -p library_demo_db --execute="source sql/03_add_borrow_archive.sql"
+mysql.exe --default-character-set=utf8mb4 -u root -p library_demo_db --execute="source sql/04_course.sql"
 ```
 
+04 仅执行一次，要求旧库沿用原脚本外键名、所有借阅人均为 READER。它按账号编号回填读者档案，旧书保留为未分类，历史和库存不重置。enrolled_at 为档案建档时间，旧用户按迁移时间记。MySQL DDL 会隐式提交，出错后先检查结构和备份，避免重复执行。
+
 ### 新装和升级都要配置应用权限
+
+如未建立应用用户，将两处占位符替换为同一本机随机密码后运行。已有应用用户跳过。
+
+```sql
+CREATE USER 'library_app'@'localhost' IDENTIFIED BY 'REPLACE_WITH_LOCAL_PASSWORD';
+CREATE USER 'library_app'@'127.0.0.1' IDENTIFIED BY 'REPLACE_WITH_LOCAL_PASSWORD';
+```
 
 先建表再授权。用管理员检查 `SHOW GRANTS FOR 'library_app'@'localhost'` 和对应的 `127.0.0.1` 账号。旧模板曾授予库级 SELECT、INSERT、UPDATE。若仍有这些权限，请先授予下列表级权限，再对确实存在旧授权的账号和库收回旧的库级授权。MySQL 权限会叠加。仅配置已创建的账号及目标库。
 
 ```sql
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.users TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.readers TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.categories TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.loan_reports TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.books TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.borrow_records TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT ON library_db.borrow_record_archive TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.users TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.readers TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.categories TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.loan_reports TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.books TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.borrow_records TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT ON library_demo_db.borrow_record_archive TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 ```
 
-例如旧版演示库的 localhost 账号原有上述三项库级授权时，执行 `REVOKE SELECT, INSERT, UPDATE ON library_demo_db.* FROM 'library_app'@'localhost';`。复查 SHOW GRANTS，确认归档表只有 SELECT、INSERT，三张业务表允许 DELETE。应用账号不负责建表。
+例如旧版演示库的 localhost 账号原有上述三项库级授权时，执行 `REVOKE SELECT, INSERT, UPDATE ON library_demo_db.* FROM 'library_app'@'localhost';`。复查 SHOW GRANTS，确认归档表只有 SELECT、INSERT，其余业务表允许 DELETE。应用账号不负责建表。
 
 ```powershell
 foreach ($db in 'library_db','library_demo_db') {
@@ -74,9 +104,9 @@ foreach ($db in 'library_db','library_demo_db') {
 }
 ```
 
-预期每库有 4 张表，三体、活着、平凡的世界分别可借 1、2、2 册，reader1 有 1 条在借记录。网站演示账号为 `admin / admin123`、`reader1 / reader123`、`reader2 / reader123`。数据库只存 PBKDF2 哈希。请勿在其他系统复用演示密码。
+预期新库有 7 张表，三体、活着、平凡的世界分别可借 1、2、2 册，reader1 有 1 条在借记录。网站演示账号为 `admin / admin123`、`reader1 / reader123`、`reader2 / reader123`。数据库只存 PBKDF2 哈希。请勿在其他系统复用演示密码。
 
-`library_db` 用于日常开发。`library_demo_db` 留给并发测试。**sql/99_reset_demo.sql 会删除演示库四张表**，仅当演示数据可丢弃且需要重测时由管理员执行，之后只对演示库重导 01、02。
+`library_db` 用于日常开发。`library_demo_db` 留给并发测试。**sql/99_reset_demo.sql 会删除演示库七张表**，仅当演示数据可丢弃且需要重测时由管理员执行，之后只对演示库重导 01、02。
 
 ## 3. 配置 Tomcat 并打包
 
@@ -128,6 +158,6 @@ Copy-Item target\library.war (Join-Path $base 'webapps')
 ./scripts/check-auth.ps1 -Base http://127.0.0.1:8080/library -WriteDemoData
 ```
 
-端口 8080 用于常规部署。A 电脑早期中期包使用 18086，本轮独立验收实例使用 18087。对应启动脚本位于仓库外。不要把旧 WAR 的测试结果记到新提交。
+端口 8080 用于常规部署，验收时请换成实际端口。
 
 参阅 [A 验收记录](docs/test-record-a.md) 与 [项目报告及五项证据索引](docs/project-report.md)。

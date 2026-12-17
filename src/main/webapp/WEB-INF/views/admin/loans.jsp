@@ -9,6 +9,7 @@
     <title>借阅管理 · 图书借阅管理系统</title>
     <link rel="preload" href="<c:url value='/assets/fonts/library-serif.woff2'/>" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<c:url value='/assets/css/style.css'/>">
+    <link rel="stylesheet" href="<c:url value='/assets/css/course.css'/>">
     <script defer src="<c:url value='/assets/interface.js'/>"></script>
 </head>
 <body class="library">
@@ -18,9 +19,15 @@
 <main class="loans admin">
     <div class="page-head">
         <h1>借阅管理</h1>
-        <a href="<c:url value='/admin/books'/>" class="sub-link">图书管理 <svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#arr"/></svg></a>
+        <a href="<c:url value='/admin/reports'/>" class="sub-link">借阅统计 <svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#arr"/></svg></a>
     </div>
     <p class="voice"><span aria-hidden="true" class="ribbon"></span>办理归还前，请核对读者和书名。</p>
+    <c:if test="${overdueCount gt 0}">
+        <aside class="due-alert" role="status">
+            <span>逾期提醒 · ${overdueCount} 本逾期未还，请核对后提醒读者。</span>
+            <a class="plain-link" href="<c:url value='/admin/loans'/>?status=overdue">查看逾期图书</a>
+        </aside>
+    </c:if>
     <form class="search-form" method="get" action="<c:url value='/admin/loans'/>">
         <input type="search" name="q" aria-label="搜索借阅记录" maxlength="100" value="<c:out value='${requestScope.keyword}'/>"
                placeholder="按读者名或书名筛选">
@@ -68,7 +75,20 @@
                         <tr>
                             <td>#<c:out value="${record.id}"/></td>
                             <td><c:out value="${record.username}"/></td>
-                            <td><c:out value="${record.bookTitle}"/></td>
+                            <td><c:out value="${record.bookTitle}"/><c:if test="${record.statusCode eq 'overdue'}">
+                                    <details class="reminder">
+                                        <summary>${empty record.reminder ? '添加催还留言' : '编辑催还留言'}</summary>
+                                        <form method="post" action="<c:url value='/admin/loans/reminder'/>">
+                                            <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>">
+                                            <input type="hidden" name="recordId" value="${record.id}">
+                                            <textarea name="message" aria-label="催还留言" maxlength="160" required rows="3"><c:out value="${record.reminder}"/></textarea>
+                                            <button class="link-button" name="action" value="save">保存留言</button>
+                                            <c:if test="${not empty record.reminder}">
+                                                <button class="link-button" name="action" value="delete" formnovalidate>撤销留言</button>
+                                            </c:if>
+                                        </form>
+                                    </details>
+                                </c:if></td>
                             <td><c:out value="${record.bookAuthor}"/></td>
                             <td><c:out value="${record.borrowedAtText}"/></td>
                             <td><c:out value="${record.dueDateText}"/></td>

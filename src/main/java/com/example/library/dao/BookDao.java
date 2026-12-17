@@ -24,13 +24,13 @@ public interface BookDao {
     List<Book> searchAll(String keyword);
 
     /** 分页使用服务端指定的上架范围，与库存事务相互独立。 */
-    BookPage searchPage(String keyword, boolean activeOnly, long requestedPage);
+    BookPage searchPage(String keyword, boolean activeOnly, long requestedPage, Long categoryId);
 
     /** 新增图书，初始可借数等于总册数，返回影响行数。 */
     int insert(Book book);
 
-    /** 只更新书名和作者，库存字段不受影响，返回影响行数。 */
-    int updateMeta(long bookId, String title, String author);
+    /** 只更新书名、作者和分类，库存字段不受影响，返回影响行数。 */
+    int updateMeta(long bookId, String title, String author, Long categoryId);
 
     /** 下架图书：is_active 置为 0，返回影响行数。 */
     int deactivate(long bookId);

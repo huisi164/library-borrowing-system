@@ -7,6 +7,11 @@ public final class Book {
     private final int totalCopies;
     private final int availableCopies;
     private final boolean active;
+    private final Long categoryId;
+    private final String categoryName;
+
+    public Long getCategoryId() { return categoryId; }
+    public String getCategoryName() { return categoryName; }
 
     /** 新增图书时的便捷构造：id 由数据库生成，初始可借数等于总册数，默认上架。 */
     public Book(String title, String author, int totalCopies) {
@@ -14,6 +19,13 @@ public final class Book {
     }
 
     public Book(long id, String title, String author, int totalCopies, int availableCopies, boolean active) {
+        this(id, title, author, totalCopies, availableCopies, active, null, null);
+    }
+
+    public Book(long id, String title, String author, int totalCopies, int availableCopies,
+                boolean active, Long categoryId, String categoryName) {
+        this.categoryId = categoryId;
+        this.categoryName = categoryName;
         this.id = id;
         this.title = title;
         this.author = author;

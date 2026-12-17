@@ -44,6 +44,27 @@ class BorrowRecordServiceTest {
         return service(db, NOW);
     }
 
+    @Test
+    void reminderScopeAndBoundaryFollowShanghaiDate() {
+        Database db = new Database();
+        db.addBook(1, "书", "作者", 2, 0);
+        db.addRecord(7, 2, 1, NOW_LOCAL.minusDays(16), NOW_LOCAL.toLocalDate().minusDays(1), null);
+        db.addRecord(8, 3, 1, NOW_LOCAL.minusDays(14), NOW_LOCAL.toLocalDate(), null);
+        BorrowRecordService s = service(db);
+        assertEquals(1, s.overdueForAdmin());
+        assertEquals(0, s.overdueForReader(3));
+        assertThrows(BusinessException.class, () -> s.changeReminder(8, "save", "今天到期"));
+        assertThrows(ValidationException.class, () -> s.changeReminder(7, "save", "字".repeat(161)));
+        s.changeReminder(7, "save", "  请到柜台归还  ");
+        assertEquals("请到柜台归还", s.getForEdit(7).getReminder());
+        s.changeReminder(7, "delete", null);
+        assertNull(s.getForEdit(7).getReminder());
+        s.changeReminder(7, "save", "归还");
+        s.updateDueDate(7, "2026-12-16");
+        assertEquals(0, s.overdueForReader(2));
+        assertNull(s.getForEdit(7).getReminder());
+    }
+
     private static int opIndex(Database db, String prefix) {
         for (int i = 0; i < db.ops.size(); i++) {
             if (db.ops.get(i).startsWith(prefix)) {

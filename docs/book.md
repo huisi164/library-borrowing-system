@@ -6,7 +6,7 @@
 |---|---|---|
 | 库存 DAO 四方法 | B（契约）、C（事务调用） | `lockById` / `decrementAvailable` / `incrementAvailable` / `findById` |
 | 图书列表与检索 | B | 读者只看在架，管理员看全部 |
-| 新增、编辑、下架、删除 | B | 编辑只改书名和作者。没有借阅历史的图书可删除，有历史的可下架 |
+| 新增、编辑、下架、删除 | B | 编辑只改书名、作者和分类。没有借阅历史的图书可删除，有历史的可下架 |
 | 借还事务 | C | B 只提供库存契约与 `POST /loans/borrow` 入口对接 |
 | 登录与角色 | A | 管理端页面依赖 `SESSION.currentUser.role == ADMIN` |
 
@@ -14,16 +14,20 @@
 
 | 方法与路径 | 处理类 | 行为 |
 |---|---|---|
-| `GET /books` | `BookListServlet` | 读者按 `q` 检索、按 `page` 翻页，只返回 `is_active = 1` |
-| `GET /admin/books` | `AdminBookListServlet` | 管理员按 `q` 检索、按 `page` 翻页，包含已下架图书 |
+| `GET /books` | `BookListServlet` | 读者按 `q` 和 `categoryId` 组合过滤、按 `page` 翻页，只返回 `is_active = 1` |
+| `GET /admin/books` | `AdminBookListServlet` | 管理员按 `q` 和 `categoryId` 组合过滤、按 `page` 翻页，包含已下架图书 |
 | `GET /admin/books/new` | `AdminBookFormServlet` | 新增表单，`bookForm` 为空对象 |
-| `POST /admin/books/create` | `AdminBookSaveServlet` | 提交 `title`、`author`、`totalCopies`，初始可借 = 总册数 |
+| `POST /admin/books/create` | `AdminBookSaveServlet` | 提交 `title`、`author`、`categoryId`、`totalCopies`，初始可借 = 总册数 |
 | `GET /admin/books/edit?bookId=` | `AdminBookFormServlet` | 编辑表单，图书不存在返回 404 |
-| `POST /admin/books/update` | `AdminBookSaveServlet` | 只提交 `title`、`author`，总册数不可改 |
+| `POST /admin/books/update` | `AdminBookSaveServlet` | 提交 `bookId`、`title`、`author`、`categoryId`，总册数不可改 |
 | `POST /admin/books/deactivate` | `AdminBookDeactivateServlet` | 下架，重复下架给友好提示 |
 | `POST /admin/books/delete` | `AdminBookDeleteServlet` | 按图书编号确认后删除，重定向保留搜索词和页码 |
 
 管理员通过公共导航访问读者管理、图书管理、借阅管理。读者可查找图书、查看我的借阅。两种角色都显示用户名，退出使用 POST。AuthFilter 拦截未登录访问，GET 跳登录页，失效的业务 POST 跳带 expired=1 的登录页。读者进入管理端返回 403。管理端图书 Servlet 还调用 AdminGuard 校验身份。
+
+### 分类与分页
+
+管理员从图书管理打开 /admin/categories，按页查看分类。新建、改名和删除均需 POST 和 CSRF 令牌。分类名称去除首尾空白，长度 1 至 40，数据库禁止重名。已有关联图书的分类禁止删除。书目允许暂未分类，左连接 categories 显示分类名。更新请求缺少 categoryId 时保留原分类，传空值可清空分类。检索总数与结果使用同样的分类条件和关键词，翻页链接保留两者。
 
 ## 3. DAO 契约
 
@@ -65,7 +69,7 @@ BookPage 把当前页的图书、总数、页码和总页数传回 Servlet。两
 
 ### 4.2 管理和借阅流程
 
-管理员新增图书时，总册数与可借册数相同。编辑表单只允许修改书名和作者，库存由借还事务维护。下架保留图书及其借阅记录，读者检索会过滤这条记录。借出时，数据库在一次更新里判断上架状态和可借册数。两人同时借最后一本时，第一笔成功扣减后，第二笔更新影响 0 行。归还时允许锁定已下架图书，并检查可借册数小于总册数。借阅服务统一处理提交和回滚。
+管理员新增图书时，总册数与可借册数相同。编辑表单只允许修改书名、作者和分类，库存由借还事务维护。下架保留图书及其借阅记录，读者检索会过滤这条记录。借出时，数据库在一次更新里判断上架状态和可借册数。两人同时借最后一本时，第一笔成功扣减后，第二笔更新影响 0 行。归还时允许锁定已下架图书，并检查可借册数小于总册数。借阅服务统一处理提交和回滚。
 
 ### 4.3 删除与下架
 
@@ -100,6 +104,6 @@ BookPage 把当前页的图书、总数、页码和总页数传回 Servlet。两
 .\mvnw.cmd clean package     # 产物 target/library.war
 ```
 
-BookServiceTest 共 24 项，覆盖角色过滤、分页、输入边界、原值保存、并发下架、历史保护与外键异常分类。
+BookServiceTest 共 26 项，覆盖角色过滤、分页、输入边界、原值保存、并发下架、历史保护与外键异常分类。
 
-本轮使用 MySQL 8.4.11 和独立演示库。请按 README 为三张业务表及一张归档表分别授权。新库导入 01、02，已有三表库按 README 备份并应用 03。
+本轮使用 MySQL 8.4.11 和独立演示库。请按 README 为七张表分别授权。全新空库导入 01、02，三表旧库先应用 03，再按四表库步骤执行 04。

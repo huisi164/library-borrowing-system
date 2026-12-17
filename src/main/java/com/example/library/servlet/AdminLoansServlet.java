@@ -37,6 +37,7 @@ public final class AdminLoansServlet extends BaseServlet {
             log("加载借阅管理列表失败", e);
             throw new ServletException("加载借阅记录失败", e);
         }
+        req.setAttribute("overdueCount", service.overdueForAdmin());
         req.setAttribute("borrowRecords", page.getRecords());
         req.setAttribute("totalCount", page.getTotal());
         req.setAttribute("pageNumber", page.getNumber());

@@ -7,6 +7,7 @@ import com.example.library.exception.NotFoundException;
 import com.example.library.exception.ValidationException;
 import com.example.library.filter.CsrfFilter;
 import com.example.library.service.BookService;
+import com.example.library.service.CatalogService;
 import java.io.IOException;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -17,6 +18,7 @@ import javax.servlet.http.HttpSession;
 /** 新增（POST /admin/books/create）与更新（POST /admin/books/update）共用的提交入口。 */
 @WebServlet({"/admin/books/create", "/admin/books/update"})
 public final class AdminBookSaveServlet extends BaseServlet {
+    private final CatalogService catalog = new CatalogService();
     private final BookService service = new BookService();
 
     @Override
@@ -27,6 +29,7 @@ public final class AdminBookSaveServlet extends BaseServlet {
         boolean editing = "/admin/books/update".equals(req.getServletPath());
         BookForm form = new BookForm();
         form.setTitle(req.getParameter("title"));
+        form.setCategoryId(req.getParameter("categoryId"));
         form.setAuthor(req.getParameter("author"));
         form.setTotalCopies(req.getParameter("totalCopies"));
 
@@ -70,6 +73,7 @@ public final class AdminBookSaveServlet extends BaseServlet {
                     return;
                 }
             }
+            req.setAttribute("categories", catalog.categories());
             req.setAttribute("bookForm", form);
             req.setAttribute("errorMessage", e.getMessage());
             render(req, res, "admin/book-form");

@@ -9,6 +9,7 @@
     <title>我的借阅 · 图书借阅管理系统</title>
     <link rel="preload" href="<c:url value='/assets/fonts/library-serif.woff2'/>" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<c:url value='/assets/css/style.css'/>">
+    <link rel="stylesheet" href="<c:url value='/assets/css/course.css'/>">
     <script defer src="<c:url value='/assets/interface.js'/>"></script>
 </head>
 <body class="library">
@@ -21,6 +22,12 @@
         <a class="add" href="<c:url value='/books'/>" aria-label="去借书"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#books"/></svg><span>去借书</span></a>
     </div>
     <p class="voice"><span aria-hidden="true" class="ribbon"></span>每本书可借 14 天，逾期后仍可到柜台归还。</p>
+    <c:if test="${overdueCount gt 0}">
+        <aside class="due-alert" role="status">
+            <span>逾期提醒 · ${overdueCount} 本书已逾期，请尽快到柜台归还。</span>
+            <a class="plain-link" href="<c:url value='/loans'/>?status=overdue">查看逾期图书</a>
+        </aside>
+    </c:if>
     <form class="search-form" method="get" action="<c:url value='/loans'/>">
         <input type="search" name="q" aria-label="搜索借阅记录" maxlength="100" value="<c:out value='${requestScope.keyword}'/>"
                placeholder="按书名筛选">
@@ -63,7 +70,9 @@
                     <tbody>
                     <c:forEach var="record" items="${requestScope.borrowRecords}">
                         <tr>
-                            <td><c:out value="${record.bookTitle}"/></td>
+                            <td><c:out value="${record.bookTitle}"/><c:if test="${not empty record.reminder}">
+                                    <small class="reader-message">馆员留言 · <c:out value="${record.reminder}"/></small>
+                                </c:if></td>
                             <td><c:out value="${record.bookAuthor}"/></td>
                             <td><c:out value="${record.borrowedAtText}"/></td>
                             <td><c:out value="${record.dueDateText}"/></td>

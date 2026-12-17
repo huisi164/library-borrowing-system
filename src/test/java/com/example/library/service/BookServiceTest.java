@@ -22,6 +22,28 @@ class BookServiceTest {
     private FakeLibrary.Database db;
     private BookService service;
 
+    @Test
+    void categoryAndKeywordShareReaderScopeAndPageCount() {
+        db.books.get(1L).categoryId = 7L;
+        db.books.get(3L).categoryId = 7L;
+        assertEquals(1, service.searchForReader("系统", "2", "7").total());
+        assertEquals(2, service.searchForAdmin("系统", "1", "7").total());
+        assertEquals(0, service.searchForReader("算法", "1", "7").total());
+        assertThrows(ValidationException.class, () -> service.searchForAdmin("", "1", "0"));
+    }
+
+    @Test
+    void missingCategoryPreservesAssignmentButEmptyClearsIt() {
+        db.books.get(1L).categoryId = 7L;
+        BookForm form = BookForm.of(1, "新书", "作者", 100);
+        service.update(1, form);
+        assertEquals(7L, service.requireBook(1).getCategoryId());
+        form.setCategoryId("");
+        service.update(1, form);
+        assertEquals(null, service.requireBook(1).getCategoryId());
+        assertEquals(2, service.requireBook(1).getTotalCopies());
+    }
+
     @BeforeEach
     void setUp() {
         db = new FakeLibrary.Database();

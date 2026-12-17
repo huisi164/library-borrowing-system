@@ -1,6 +1,9 @@
 package com.example.library.dto;
 
 public final class BorrowRecordView {
+    private final String reminder;
+    public String getReminder() { return reminder; }
+
     private final long id;
     private final long bookId;
     private final String bookTitle;
@@ -14,7 +17,8 @@ public final class BorrowRecordView {
 
     public BorrowRecordView(long id, long bookId, String bookTitle, String bookAuthor, String username,
                             String borrowedAtText, String dueDateText, String returnedAtText,
-                            String statusText, String statusCode) {
+                            String statusText, String statusCode, String reminder) {
+        this.reminder = reminder;
         this.id = id;
         this.bookId = bookId;
         this.bookTitle = bookTitle;

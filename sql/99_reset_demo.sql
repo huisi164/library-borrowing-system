@@ -4,4 +4,7 @@ SET NAMES utf8mb4;
 DROP TABLE IF EXISTS library_demo_db.borrow_record_archive;
 DROP TABLE IF EXISTS library_demo_db.borrow_records;
 DROP TABLE IF EXISTS library_demo_db.books;
+DROP TABLE IF EXISTS library_demo_db.categories;
+DROP TABLE IF EXISTS library_demo_db.readers;
+DROP TABLE IF EXISTS library_demo_db.loan_reports;
 DROP TABLE IF EXISTS library_demo_db.users;

@@ -4,6 +4,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 public final class BorrowRecordRow {
+    private final String reminder;
+    public String getReminder() { return reminder; }
+
     private final long id;
     private final long userId;
     private final long bookId;
@@ -15,7 +18,8 @@ public final class BorrowRecordRow {
     private final LocalDateTime returnedAt;
 
     public BorrowRecordRow(long id, long userId, long bookId, String username, String bookTitle, String bookAuthor,
-                           LocalDateTime borrowedAt, LocalDate dueDate, LocalDateTime returnedAt) {
+                           LocalDateTime borrowedAt, LocalDate dueDate, LocalDateTime returnedAt, String reminder) {
+        this.reminder = reminder;
         this.id = id;
         this.userId = userId;
         this.bookId = bookId;

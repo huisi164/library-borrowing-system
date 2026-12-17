@@ -1,6 +1,6 @@
 # 图书借阅管理系统课程设计报告
 
-**阶段稿 · 2026-12-16**　A 已完成注册、登录与读者管理。图书和借还部分以当前分支预演及下一轮联合验收为界，未交付的功能见第五节。
+**本地联合验收稿 · 2026-12-17**　范围包括用户与读者、馆藏与分类、借还、站内催还、借阅统计。部署见[运行说明](../README.md)，实测及复现见[验收表](course-acceptance.md)。
 
 ## 一、使用场景与分工
 
@@ -9,8 +9,12 @@
 | 成员 | 职责 | 验收依据 |
 | --- | --- | --- |
 | A | 工程部署、数据库脚本、用户认证、读者管理、角色权限和报告汇总 | [部署说明](../README.md)与[个人测试记录](test-record-a.md) |
-| B | 馆藏维护、检索、库存 DAO 和页面导航 | [#8 分页](https://github.com/huisi164/library-borrowing-system/pull/8)，待完整图书 PR 与异机复验 |
-| C | 借阅、归还、列表查询、事务和并发验证 | [#7 借还](https://github.com/huisi164/library-borrowing-system/pull/7)，待新增业务和统一测试记录 |
+| B | 馆藏维护、检索、库存 DAO 和页面导航 | [#8 分页](https://github.com/huisi164/library-borrowing-system/pull/8)，[图书说明](book.md) |
+| C | 借阅、归还、列表查询、事务和并发验证 | [#7 借还](https://github.com/huisi164/library-borrowing-system/pull/7)，[借还说明](borrow.md) |
+
+以上为原任务分工。本轮整合涉及三个模块，实际贡献、个人修改和测试情况由成员分别核对。
+
+读者只能查看自己的借阅记录和借阅中的催还留言，不能访问管理入口。柜台管理员办理归还，修改应还日时不得早于借出日。管理员需要知道累计借出次数、参与借阅人数、已还、在借和逾期数量，以便安排催还。已归档借阅仍计入统计，避免清理业务列表后历史数据丢失。
 
 ## 二、请求如何经过 MVC 各层
 
@@ -26,10 +30,26 @@
 
 ```mermaid
 erDiagram
-    users ||--o{ borrow_records : borrows
+    users ||--o| readers : identifies
+    categories |o--o{ books : groups
+    readers ||--o{ borrow_records : borrows
     books ||--o{ borrow_records : appears_in
-    users ||--o{ borrow_record_archive : has_history
+    readers ||--o{ borrow_record_archive : has_history
     books ||--o{ borrow_record_archive : retained_in
+    readers {
+        bigint user_id PK,FK
+        timestamp enrolled_at
+    }
+    categories {
+        bigint id PK
+        varchar name UK
+    }
+    loan_reports {
+        bigint id PK
+        varchar name UK
+        date start_date
+        date end_date
+    }
     borrow_record_archive {
         bigint record_id PK
         bigint user_id FK
@@ -47,6 +67,7 @@ erDiagram
     }
     books {
         bigint id PK
+        bigint category_id FK
         varchar title
         varchar author
         int total_copies
@@ -60,13 +81,24 @@ erDiagram
         datetime borrowed_at
         date due_date
         datetime returned_at
+        varchar reminder
         bigint active_book_id
     }
 ```
 
+| 表 | 字段与约束 |
+| --- | --- |
+| users | id 主键，username 唯一，password_hash 存 PBKDF2 哈希，role 仅允许 ADMIN 或 READER |
+| readers | user_id 既是主键也是用户外键，enrolled_at 记录档案创建时间。删除账号级联删除无历史的档案 |
+| categories | id 主键，name 唯一，最多 40 个字符。仍有图书时外键禁止删除 |
+| books | id 主键，category_id 可空。书名、作者上限为 200、100。总册数为正，可借数不超过总册数 |
+| borrow_records | id 主键，user_id 指向 readers，book_id 指向 books，应还日为 DATE，归还时间可空，reminder 记录可撤销的催还留言 |
+| borrow_record_archive | record_id 保留原记录编号，外键与业务表相同。保存借出、应还、归还和删除时间 |
+| loan_reports | 名称唯一，开始日不晚于结束日。存储时间区间，按借出时间动态匹配，无需关联固定记录编号 |
+
 一本书目可以有多册，系统按书目维护总册数和可借数。借阅记录将用户与书目关联。归还时间为空时，数据库生成列 `active_book_id` 等于图书编号，组合唯一索引 `(user_id, active_book_id)` 限制同一读者重复借阅。归还后生成列变成 NULL，历史记录保留，允许再次借出。
 
-归档表只存已还记录的快照，保留指向读者和图书的外键。C 后续需实现同一事务先归档再删除原记录，不增减库存。归档表不参与在借统计。
+归档表只存已还记录的快照，保留指向读者和图书的外键。删除操作在同一事务先归档再删除原记录，不增减库存。归档表不参与在借统计。
 
 开发库和演示库使用同一套结构。初始化时，《平凡的世界》共 3 册，reader1 有一条未归还记录，因此可借 2 册。可用以下查询找出账目不符的书目，正常结果为零行。
 
@@ -80,28 +112,57 @@ HAVING b.total_copies <> b.available_copies + COUNT(r.id);
 
 ## 四、图书与借还模块设计
 
-B 的图书列表应按编号倒序展示。读者只看在架书目，管理员可以维护书名、作者并下架。查询参数去除首尾空白，按字面处理 !、% 和下划线。下架后保留历史借阅，柜台仍可受理归还。
+图书列表按编号倒序展示，书名或作者关键词可与分类组合，分页时保留两个条件。读者只看在架书目，管理员可以维护书名、作者和分类，支持下架或删除无借阅历史的书目。查询参数去除首尾空白，按字面处理 !、% 和下划线。下架后保留历史借阅，柜台仍可受理归还。
 
 C 的借期按上海日期计算 14 天。借书时在同一事务内有条件地扣减可借数，再插入借阅记录。重复借阅触发唯一约束时必须回滚。归还时先锁图书行，只更新未归还的记录，成功后才增加库存。两种操作都先处理图书行，以减少锁顺序不一致造成的冲突。
 
-## 五、验收和演示安排
+### 借阅和归还的核心时序
 
-| 课程要求 | 代码与证据 | 当前范围 |
-| --- | --- | --- |
-| 注册、登录、退出、Session | RegisterServlet、LoginServlet、LogoutServlet、AuthFilter 和 check-auth.ps1 | A 的真实 HTTP 会话已验证 |
-| 双角色与权限差异 | 管理员读者菜单、读者检索菜单、直接访问及提交后台请求 | A 已验证访问控制 |
-| 各模块增删改查和分页 | AdminReaderServlet、JdbcReaderDao、ReaderServiceTest | 读者已完成。B 待补图书删除，C 待补借阅编辑、删除、两端分页 |
-| 关联与条件分页 | JdbcBorrowRecordDao 关联用户、图书和借阅，读者列表按用户名筛选后翻页，B 的 #8 提供图书条件分页 | 关联及图书代码在组员分支，读者 10+2 已实测 |
-| 输入校验与提示 | 注册重名、错误密码确认、无效页码、受保护删除、越权 | A 已验证，B、C 需补各自模块复测 |
+```mermaid
+sequenceDiagram
+    actor R as 读者
+    actor A as 管理员
+    participant W as Servlet
+    participant S as BorrowRecordService
+    participant B as JdbcBookDao
+    participant L as JdbcBorrowRecordDao
+    R->>W: 提交 bookId 和令牌
+    W->>S: 使用会话中的读者编号借书
+    S->>B: 同一连接，条件扣减可借数
+    alt 扣减成功
+        S->>L: 插入借阅，设置 14 天借期
+        alt 写入成功
+            S-->>W: 提交并重定向到我的借阅
+        else 重复借阅或数据库异常
+            S-->>W: 回滚，恢复库存并提示
+        end
+    else 已下架或库存不足
+        S-->>W: 回滚并提示不可借
+    end
+    A->>W: 提交 recordId 和令牌
+    W->>S: 办理归还
+    S->>L: 读取图书编号
+    S->>B: 锁定图书行
+    S->>L: 仅更新未归还记录，清除催还留言
+    alt 首次归还
+        S->>B: 在总册数限制内恢复库存
+        S-->>W: 恢复成功则提交，异常则回滚
+    else 重复归还
+        S-->>W: 回滚，库存保持不变
+    end
+```
 
-A 已实测三组账号登录、双向越权、退出、过期表单及错误页，详见[测试记录](test-record-a.md)。答辩可用两个独立浏览器会话，分别以读者和管理员访问同一个后台地址，展示 403 与正常进入的差异。随后退出，再次访问受保护地址，说明服务端会话已失效。
+### 逾期提醒与借阅统计
 
-| 尚待验收 | 负责人和应记录的证据 |
-| --- | --- |
-| 主流程 | A 新增一本仅 1 册的书，B 检索并借出，管理员修改应还日、归还并归档删除，C 记录库存 1 → 0 → 0 → 1 → 1 |
-| 并发与回滚 | C 提供最后一册、同人重复借、并发归还三组请求结果、记录数和上方对账结果 |
-| 独立重装 | B 在新目录与空库部署候选版本，记录提交号、运行版本和关键截图。C 复核借还事务 |
-| 发布 | 主流程通过后再标记 v0.2-mvp。全部验收通过后发布 v1.0-final，必要修复使用后续版本 |
+系统在查找图书和我的借阅页按会话编号查询本人逾期总数，在管理端查询全馆逾期总数。借阅状态满足“尚未归还且应还日期早于上海当天”时显示提醒，点击进入已逾期分页列表。管理员可以添加、编辑和撤销留言。撤销只清除文字，逾期提示由事实决定。归还或重新保存应还日会清除旧留言。
+
+统计页从当前借阅和已归档记录中取数，使用 UNION ALL 汇总每次借阅。每次正常归档将一行从业务表转移到归档表，查询不会重复计算。借阅读者数按 user_id 去重。累计借阅等于已还加在借，逾期属于在借。区间按借出日选取，包含结束日全天。即使之后才还书，当前状态也会随之更新。报表的新增、改名、调整区间和删除只影响查询配置。
+
+## 五、验收与提交
+
+验收覆盖注册和登录拦截、两种角色、图书和读者管理、借阅归还、逾期提醒、报表、分页、多表关联、错误输入和并发竞争。详见[实际测试记录和现场演示步骤](course-acceptance.md)。原始阶段记录见 [A](test-record-a.md)、[B](test-record-b.md)、[C](test-record-c.md)。
+
+小组提交时补全分工、代码量估算和贡献度自评，互评按附件 3 单独提交教师。每人独立完成不少于 800 字的技术总结，记录本人遇到的 2 至 3 个问题、原理、自学路径和不足。附件 4 需如实登记工具、使用环节、占比、本人修改与验证说明并签名。此次 Codex 辅助涉及数据库升级、DAO、Service、Servlet、JSP、测试及文档，不能仅声明为文字润色。
 
 ## 六、当前限制与改进
 

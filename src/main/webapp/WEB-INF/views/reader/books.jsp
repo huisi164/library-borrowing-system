@@ -9,6 +9,7 @@
     <title>图书检索 · 图书借阅管理系统</title>
     <link rel="preload" href="<c:url value='/assets/fonts/library-serif.woff2'/>" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<c:url value='/assets/css/style.css'/>">
+    <link rel="stylesheet" href="<c:url value='/assets/css/course.css'/>">
     <script defer src="<c:url value='/assets/interface.js'/>"></script>
 </head>
 <body class="library">
@@ -21,15 +22,27 @@
         <a class="sub-link" href="<c:url value='/loans'/>">我的借阅 <svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#arr"/></svg></a>
     </div>
     <p class="voice"><span aria-hidden="true" class="ribbon"></span>借期为 14 天，到期前请到柜台归还。</p>
+    <c:if test="${overdueCount gt 0}">
+        <aside class="due-alert" role="status">
+            <span>逾期提醒 · ${overdueCount} 本书已逾期，请尽快到柜台归还。</span>
+            <a class="plain-link" href="<c:url value='/loans'/>?status=overdue">查看逾期图书</a>
+        </aside>
+    </c:if>
     <form class="search-form" method="get" action="<c:url value='/books'/>">
         <svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#search"/></svg>
         <input type="search" name="q" maxlength="100" aria-label="按书名或作者搜索" value="<c:out value='${keyword}'/>" placeholder="按书名或作者搜索">
-        <c:if test="${not empty keyword}">
+        <select class="category-choice" name="categoryId" aria-label="图书分类">
+            <option value="">全部分类</option>
+            <c:forEach var="item" items="${categories}">
+                <option value="${item.id}" ${categoryId eq item.id.toString() ? 'selected' : ''}><c:out value="${item.name}"/></option>
+            </c:forEach>
+        </select>
+        <c:if test="${not empty keyword or not empty categoryId}">
             <a class="icon-button" href="<c:url value='/books'/>" title="清空条件" aria-label="清空条件"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#close"/></svg></a>
         </c:if>
         <button class="go" aria-label="搜索" title="搜索" type="submit"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#arr"/></svg></button>
     </form>
-    <div class="list-heading"><span>${empty keyword ? '在架图书' : '搜索结果'}</span><span>共 <b>${bookCount}</b> 种</span></div>
+    <div class="list-heading"><span>${empty keyword and empty categoryId ? '在架图书' : '搜索结果'}</span><span>共 <b>${bookCount}</b> 种</span></div>
     <c:choose>
         <c:when test="${empty requestScope.books}">
             <p class="empty">没有符合条件的在架图书。</p>
@@ -40,7 +53,7 @@
                     <thead>
                     <tr>
                         <th>书名</th>
-                        <th>作者</th>
+                        <th>作者 / 分类</th>
                         <th>可借册数</th>
                         <th>总册数</th>
                         <th>操作</th>
@@ -50,7 +63,7 @@
                     <c:forEach var="book" items="${requestScope.books}">
                         <tr>
                             <td><c:out value="${book.title}"/></td>
-                            <td><c:out value="${book.author}"/></td>
+                            <td><c:out value="${book.author}"/><c:if test="${not empty book.categoryName}"><small class="category-tag"><c:out value="${book.categoryName}"/></small></c:if></td>
                             <td><c:out value="${book.availableCopies}"/></td>
                             <td><c:out value="${book.totalCopies}"/></td>
                             <td>

@@ -16,7 +16,7 @@
         <h1>编辑应还日期</h1>
         <a class="button-link" href="<c:url value='/admin/loans'/>">返回借阅管理</a>
     </div>
-    <p class="hint">仅未归还（借阅中或已逾期）的记录可以修改应还日期；保存后借阅人、图书、借出时间、库存和归还状态均保持不变。</p>
+    <p class="hint">仅未归还（借阅中或已逾期）的记录可以修改应还日期；保存将清除原催还留言，不影响库存和归还状态。</p>
     <c:if test="${not empty requestScope.errorMessage}">
         <p class="form-error" role="alert"><c:out value="${requestScope.errorMessage}"/></p>
     </c:if>

@@ -27,9 +27,9 @@ public final class JdbcBorrowRecordDao implements BorrowRecordDao {
             "SELECT id, user_id, book_id, borrowed_at, due_date, returned_at "
                     + "FROM borrow_records WHERE id = ? FOR UPDATE";
     private static final String MARK_RETURNED_SQL =
-            "UPDATE borrow_records SET returned_at = ? WHERE id = ? AND returned_at IS NULL";
+            "UPDATE borrow_records SET returned_at = ?, reminder = NULL WHERE id = ? AND returned_at IS NULL";
     private static final String UPDATE_DUE_DATE_SQL =
-            "UPDATE borrow_records SET due_date = ? WHERE id = ? AND returned_at IS NULL";
+            "UPDATE borrow_records SET due_date = ?, reminder = NULL WHERE id = ? AND returned_at IS NULL";
     private static final String ARCHIVE_SQL =
             "INSERT INTO borrow_record_archive "
                     + "(record_id, user_id, book_id, borrowed_at, due_date, returned_at, deleted_at) "
@@ -38,13 +38,27 @@ public final class JdbcBorrowRecordDao implements BorrowRecordDao {
             "DELETE FROM borrow_records WHERE id = ? AND returned_at IS NOT NULL";
     private static final String SELECT_COLUMNS =
             "SELECT r.id, r.user_id, r.book_id, u.username, b.title AS book_title, b.author AS book_author, "
-                    + "r.borrowed_at, r.due_date, r.returned_at ";
+                    + "r.borrowed_at, r.due_date, r.returned_at, r.reminder ";
     private static final String FROM_JOIN =
             "FROM borrow_records r "
                     + "JOIN users u ON u.id = r.user_id "
                     + "JOIN books b ON b.id = r.book_id ";
     private static final String ORDER_BY = " ORDER BY r.borrowed_at DESC, r.id DESC";
     private static final String FIND_ROW_BY_ID_SQL = SELECT_COLUMNS + FROM_JOIN + "WHERE r.id = ?";
+
+    @Override
+    public int setReminder(long recordId, String message, LocalDate today) {
+        // 在 UPDATE 中重新校验状态，防止另一位管理员已经办理归还或延期。
+        String sql = "UPDATE borrow_records SET reminder=? WHERE id=? AND returned_at IS NULL AND due_date < ?";
+        try (Connection conn = DBUtil.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, message);
+            ps.setLong(2, recordId);
+            ps.setObject(3, today);
+            return ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("保存催还留言失败", e);
+        }
+    }
 
     @Override
     public int insert(Connection conn, BorrowRecord record) {
@@ -313,7 +327,7 @@ public final class JdbcBorrowRecordDao implements BorrowRecordDao {
                 rs.getString("book_author"),
                 toLocalDateTime(rs.getTimestamp("borrowed_at")),
                 toLocalDate(rs.getDate("due_date")),
-                toLocalDateTime(rs.getTimestamp("returned_at")));
+                toLocalDateTime(rs.getTimestamp("returned_at")), rs.getString("reminder"));
     }
 
     private static LocalDateTime toLocalDateTime(Timestamp value) {

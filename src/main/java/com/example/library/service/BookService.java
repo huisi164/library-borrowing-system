@@ -44,14 +44,26 @@ public final class BookService {
     }
 
     public BookPage searchForReader(String keyword, String page) {
-        return bookDao.searchPage(normalizeKeyword(keyword), true, parsePage(page));
+        return searchForReader(keyword, page, null);
+    }
+
+    public BookPage searchForReader(String keyword, String page, String categoryId) {
+        return bookDao.searchPage(normalizeKeyword(keyword), true, parsePage(page), category(categoryId));
     }
 
     public BookPage searchForAdmin(String keyword, String page) {
-        return bookDao.searchPage(normalizeKeyword(keyword), false, parsePage(page));
+        return searchForAdmin(keyword, page, null);
     }
 
-    private static long parsePage(String page) {
+    public BookPage searchForAdmin(String keyword, String page, String categoryId) {
+        return bookDao.searchPage(normalizeKeyword(keyword), false, parsePage(page), category(categoryId));
+    }
+
+    private static Long category(String raw) {
+        return raw == null || raw.isEmpty() ? null : CatalogService.positive(raw, "分类编号");
+    }
+
+    static long parsePage(String page) {
         if (page == null) {
             return 1;
         }
@@ -80,18 +92,20 @@ public final class BookService {
         String title = requiredText(form.getTitle(), "书名", MAX_TITLE_LENGTH, "title");
         String author = requiredText(form.getAuthor(), "作者", MAX_AUTHOR_LENGTH, "author");
         int totalCopies = parseTotalCopies(form.getTotalCopies());
-        int inserted = bookDao.insert(new Book(title, author, totalCopies));
+        int inserted = bookDao.insert(new Book(0, title, author, totalCopies, totalCopies, true,
+                category(form.getCategoryId()), null));
         if (inserted != 1) {
             throw new DataAccessException("新增图书失败");
         }
     }
 
     public void update(long bookId, BookForm form) {
-        requireBook(bookId);
+        Book original = requireBook(bookId);
         String title = requiredText(form.getTitle(), "书名", MAX_TITLE_LENGTH, "title");
         String author = requiredText(form.getAuthor(), "作者", MAX_AUTHOR_LENGTH, "author");
         // 连接配置为 useAffectedRows=false：原值保存同样返回 1，返回 0 只可能是记录已不存在。
-        if (bookDao.updateMeta(bookId, title, author) != 1) {
+        Long categoryId = form.getCategoryId() == null ? original.getCategoryId() : category(form.getCategoryId());
+        if (bookDao.updateMeta(bookId, title, author, categoryId) != 1) {
             throw new NotFoundException(MSG_BOOK_NOT_FOUND);
         }
     }

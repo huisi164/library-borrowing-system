@@ -48,7 +48,7 @@ public final class BorrowRecordService {
     public static final String STATUS_RETURNED = "returned";
     public static final int MAX_KEYWORD_LENGTH = 100;
 
-    private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
+    static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
     private static final DateTimeFormatter DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("uuuu-MM-dd")
             .withResolverStyle(ResolverStyle.STRICT);
@@ -69,6 +69,30 @@ public final class BorrowRecordService {
         this.borrowRecordDao = borrowRecordDao;
         this.connectionSource = connectionSource;
         this.clock = clock;
+    }
+
+    public long overdueForReader(long userId) {
+        return borrowRecordDao.countForReader(userId, "", STATUS_OVERDUE, LocalDate.now(clock));
+    }
+
+    public long overdueForAdmin() {
+        return borrowRecordDao.countForAdmin("", STATUS_OVERDUE, LocalDate.now(clock));
+    }
+
+    /** 自定义留言可撤销，逾期事实始终由应还日和归还状态决定。 */
+    public void changeReminder(long id, String action, String raw) {
+        String message = null;
+        if ("save".equals(action)) {
+            message = raw == null ? "" : raw.strip();
+            if (message.isEmpty() || message.length() > 160) {
+                throw new ValidationException("催还留言须为 1 至 160 个字符", "message");
+            }
+        } else if (!"delete".equals(action)) {
+            throw new ValidationException("请选择有效的提醒操作", "action");
+        }
+        if (borrowRecordDao.setReminder(id, message, LocalDate.now(clock)) != 1) {
+            throw new BusinessException("记录不存在或已不再逾期，请刷新列表");
+        }
     }
 
     public void borrow(long userId, long bookId) {
@@ -255,7 +279,7 @@ public final class BorrowRecordService {
                 row.getDueDate() == null ? "" : row.getDueDate().format(DATE_FORMAT),
                 formatDateTime(row.getReturnedAt()),
                 statusText,
-                statusCode);
+                statusCode, STATUS_OVERDUE.equals(statusCode) ? row.getReminder() : null);
     }
 
     private static String formatDateTime(LocalDateTime value) {

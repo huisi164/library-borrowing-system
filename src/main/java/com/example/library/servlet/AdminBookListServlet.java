@@ -5,6 +5,7 @@ import com.example.library.exception.DataAccessException;
 import com.example.library.exception.ValidationException;
 import com.example.library.filter.CsrfFilter;
 import com.example.library.service.BookService;
+import com.example.library.service.CatalogService;
 import java.io.IOException;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -15,6 +16,7 @@ import javax.servlet.http.HttpSession;
 /** 管理员图书列表：上架与下架图书都列出，支持可选的 q 过滤。 */
 @WebServlet("/admin/books")
 public final class AdminBookListServlet extends BaseServlet {
+    private final CatalogService catalog = new CatalogService();
     private final BookService service = new BookService();
 
     @Override
@@ -25,7 +27,9 @@ public final class AdminBookListServlet extends BaseServlet {
         String keyword = req.getParameter("q");
         BookPage page;
         try {
-            page = service.searchForAdmin(keyword, req.getParameter("page"));
+            page = service.searchForAdmin(keyword, req.getParameter("page"), req.getParameter("categoryId"));
+            req.setAttribute("categories", catalog.categories());
+            req.setAttribute("categoryId", req.getParameter("categoryId"));
         } catch (ValidationException e) {
             clearFlash(req);
             req.setAttribute("inputError", e.getMessage());

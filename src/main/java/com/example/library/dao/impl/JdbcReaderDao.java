@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class JdbcReaderDao implements ReaderDao {
-    private static final String FILTER = " FROM users WHERE role='READER' AND username LIKE ? ESCAPE '!'";
+    private static final String FILTER = " FROM users JOIN readers ON user_id=id WHERE role='READER' AND username LIKE ? ESCAPE '!'";
 
     private static String pattern(String keyword) {
         return "%" + keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
@@ -24,7 +24,7 @@ public final class JdbcReaderDao implements ReaderDao {
     @Override
     public LoginUser find(long id) {
         try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement("SELECT id,username FROM users WHERE id=? AND role='READER'")) {
+             PreparedStatement ps = conn.prepareStatement("SELECT id,username FROM users JOIN readers ON user_id=id WHERE id=? AND role='READER'")) {
             ps.setLong(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? reader(rs) : null;
@@ -76,10 +76,24 @@ public final class JdbcReaderDao implements ReaderDao {
     @Override
     public void create(String username, String passwordHash) {
         String sql = "INSERT INTO users(username,password_hash,role) VALUES(?,?,'READER')";
-        try (Connection conn = DBUtil.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, username);
-            ps.setString(2, passwordHash);
-            if (ps.executeUpdate() != 1) throw new DataAccessException("创建读者失败");
+        // 注册与管理员新增共用此事务，避免生成没有读者档案的账号。
+        try (Connection conn = DBUtil.getConnection()) {
+            conn.setAutoCommit(false);
+            try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
+                 PreparedStatement profile = conn.prepareStatement("INSERT INTO readers(user_id) VALUES (?)")) {
+                ps.setString(1, username);
+                ps.setString(2, passwordHash);
+                ps.executeUpdate();
+                try (ResultSet keys = ps.getGeneratedKeys()) {
+                    if (!keys.next()) throw new SQLException("没有取得读者编号");
+                    profile.setLong(1, keys.getLong(1));
+                    profile.executeUpdate();
+                }
+                conn.commit();
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            }
         } catch (SQLException e) {
             throw writeFailure(e);
         }

@@ -8,6 +8,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 public interface BorrowRecordDao {
+    /** 仅未还且已逾期的记录能附加或撤销留言。 */
+    int setReminder(long recordId, String message, LocalDate today);
+
     int insert(Connection conn, BorrowRecord record);
 
     Long findBookId(Connection conn, long recordId);

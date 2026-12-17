@@ -56,6 +56,10 @@ BUILD SUCCESS
 
 摘要日志：`docs/evidence/c/integration-package-summary.txt`
 
+### 2.3 2026-12-17 最新三方合并复验（A `4dff374` + B `af2fd39` + C `95e1850`）
+
+在本地临时分支 `verify/c-integration`（`4ace58b`）重新 `mvnw -B clean package`：71 项通过（新增 `ReaderServiceTest` 5 项），`BUILD SUCCESS`；部署到 Tomcat 9 后完成只读页面冒烟与借阅写操作全流程（借出→编辑应还日非法 400/合法保存→归还→归档删除，库存 1→0→0→1→1），随后清除实测归档行使 `library_db` 恢复种子基线。日志：`docs/evidence/c/final-integration-2026-12-17.log`。
+
 ## 3. 实际库名保护拒绝测试（C3）
 
 先用 root 建立临时库 `library_demo_db_review`，导入 `sql/01_schema.sql`、`sql/02_seed.sql`，再将 `LIBRARY_DB_URL` 指向该相似库运行并发工具。
@@ -187,9 +191,9 @@ HAVING b.total_copies <> b.available_copies + COUNT(r.id);
 
 | 事项 | 状态 | 说明 / 等谁 |
 |---|---|---|
-| 推送 `feature/c-borrow` 并更新 PR #7、关联 Issue #5 | 待推送 | 本地提交完成；当前环境未配置 GitHub 推送凭据，需 C 成员或有权限者 `git push origin feature/c-borrow` 后编辑 #7 描述（附 `8ea3581`、`95e1850`），请求 A 主审、涉及 SQL 请 B 会签 |
-| 审核 B 的 PR #8 与后续完整图书 PR | 待 B 完成后进行 | 已核对 B 的正式 `JdbcBookDao` 与 C 的借还事务签名兼容性，并在临时合并分支复跑并发通过 |
-| 归档表进入 `main` | 待 A 合并 | A 的 `sql/01_schema.sql`（含 `borrow_record_archive`）与 `sql/03_add_borrow_archive.sql` 在 `feature/a-auth`；C 未改 A 的初始化 SQL，已在临时合并分支与本地 `library_db` 升级脚本上实测通过 |
-| `docs/test-record.md` 汇总 | 待 A/B/C 记录齐备 | C 本文件已按五项必做要求给出职责范围、环境、步骤、预期、实测与日志位置，交 A 汇入总表 |
+| 推送 `feature/c-borrow` 并更新 PR #7、关联 Issue #5 | 已完成 | 2026-12-16 已推送 `feature/c-borrow` 至远端（`f7d8361`）；PR #7 标题与描述更新为五项必做，已请求审核人 `huisi164`（A 主审）、`womanface`（B 会签）；Issue #5 关联并勾选前两项，第 3 项待 A 汇入报告后勾选 |
+| 审核 B 的 PR #8 与后续完整图书 PR | PR #8 已复核通过 | 2026-12-17 已在 PR #8 提交通过复核意见；后续面向 `main` 的完整图书 PR 待 B 提交后再审 |
+| 归档表进入 `main` | 待 A 合并 | A 的 `sql/01_schema.sql`（含 `borrow_record_archive`）与 `sql/03_add_borrow_archive.sql` 在 `feature/a-auth`（PR #6）；C 未改 A 的初始化 SQL，已在临时合并分支与本地 `library_db` 升级脚本上实测通过 |
+| `docs/test-record.md` 全组汇总 | 已形成，待 A 汇入报告 | 已收齐 A/B/C 记录并形成 `docs/test-record.md`（按五项必做列出负责人、环境、步骤、预期、实测与证据位置），待 A 汇入 `docs/project-report.md` 并勾选 Issue #5 第 3 项 |
 | 真实 MySQL 下 `%`/`_`/`!` 字面匹配 | SQL 语义已验证，页面特殊字符样例未实测 | 已用 MySQL `LIKE ... ESCAPE '!'` 验证 `100%_!` 匹配自身且不匹配 `1000`，另有 `JdbcBorrowRecordDaoTest` 与 Service 替身测试；未在页面逐字构造特殊字符书名，标为“未做页面实测” |
 | 演示前重置 `library_demo_db` | 已执行 | 验收日志留存后已重建 `library_demo_db` 四表（先删归档表解除外键，再执行 `99_reset_demo.sql` 并重导 `01`、`02`、`03`），现为种子基线：books 1/1、2/2、3/2，`borrow_records` 1 条种子未归还，归档 0 条；`library_db` 亦为种子基线 |

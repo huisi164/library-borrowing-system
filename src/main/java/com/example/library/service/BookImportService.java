@@ -31,11 +31,12 @@ public final class BookImportService {
 
     public BookImport preview(byte[] bytes) {
         List<Input> rows = BookExcel.read(bytes);
+        List<String> codes = rows.stream().map(Input::isbn).map(Publication::compact)
+                .filter(s -> !s.isEmpty()).distinct().toList();
         List<String> titles = rows.stream().map(Input::title)
                 .filter(t -> !t.isBlank() && t.length() <= BookService.MAX_TITLE_LENGTH).distinct().toList();
         try (Connection conn = DBUtil.getConnection()) {
-            return check(rows, categories.all(conn, false), books.existing(conn, titles,
-                    rows.stream().map(Input::isbn).map(Publication::compact).filter(s -> !s.isEmpty()).distinct().toList(), false));
+            return check(rows, categories.all(conn, false), books.existing(conn, titles, codes, false));
         } catch (SQLException e) {
             throw new DataAccessException("核对图书信息失败", e);
         }

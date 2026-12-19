@@ -165,6 +165,12 @@ $dd = Req $admin "$BASE/admin/books/deactivate" "POST" @{ bookId = $newId; csrfT
 $ad = Req $admin "$BASE/admin/books"
 Note "重复下架给友好提示" (($dd.Status -eq 302) -and $ad.Body.Contains("该图书已下架")) "提示出现=$($ad.Body.Contains('该图书已下架'))"
 
+$restoreFields = @{bookId=$newId; csrfToken=$aTok; shelf='off'; q=$bookTitle; page=1}
+$restore = Req $admin "$BASE/admin/books/activate" POST $restoreFields
+$visible = Req $reader ("$BASE/books?q=" + (Q $bookTitle))
+Note '重新上架后恢复读者检索并保留管理筛选' ($restore.Status -eq 302 -and
+    $restore.Location.Contains('shelf=off') -and (Get-BookRow $visible $bookTitle).Contains('B组')) '状态与返回条件'
+
 # ============ 字面匹配 % _ ! ============
 $specials = @(
     @{ title = "百分比%$run"; query = "%$run"; label = "%" },

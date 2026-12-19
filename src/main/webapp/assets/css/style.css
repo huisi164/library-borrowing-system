@@ -286,10 +286,19 @@ input::placeholder { color: var(--soft); opacity: 1; }
 .book-details span { display: inline-block; white-space: nowrap; color: var(--ink); }
 .catalog .books-table td { overflow-wrap: anywhere; min-width: 0; }
 .reader .books-table .status { white-space: normal; line-height: 1.5; }
-.reader .books-table .link-button { white-space: nowrap; }
 @media (max-width: 680px) {
     .catalog .search-form { display: flex; flex-wrap: wrap; padding: 6px 10px 10px; border-radius: 18px; }
-    .catalog .search-form input { flex: 1 0 60%; }
-    .catalog .search-form select.category-choice { order: 2; flex: 1; max-width: 100%; min-width: 0; }
+    .catalog .search-form input { flex: 1 0 55%; }
+    .catalog .search-form select.category-choice { order: 2; flex: 1 1 42%; max-width: 100%; min-width: 0; }
     .reader .books-table td:last-child { max-width: 110px; }
+}
+
+.renew-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.renew-form select { color: var(--ink); background: var(--inset); border: 1px solid var(--line); border-radius: 6px; padding: 4px; }
+.loans.admin .page-head { flex-wrap: wrap; gap: 12px; }
+.loans.admin .page-head .add { width: auto; padding: 10px 16px; }
+.reader .books-table .link-button { white-space: nowrap; }
+@media (max-width: 480px) {
+    .reader .books-table .link-button { padding-inline: 12px; }
+    .loans.admin .page-head h1 { flex-basis: 100%; }
 }

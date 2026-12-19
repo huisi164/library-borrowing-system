@@ -95,6 +95,8 @@ public final class BorrowRecordService {
         }
     }
 
+    /** 仅供旧版事务回归工具使用。网页申请统一走 CounterService.apply。 */
+    @Deprecated
     public void borrow(long userId, long bookId) {
         Book book = bookDao.findById(bookId);
         if (book == null) {
@@ -116,6 +118,8 @@ public final class BorrowRecordService {
         });
     }
 
+    /** 仅供旧版事务回归工具使用。柜台必须传借阅码并调用 CounterService.giveBack。 */
+    @Deprecated
     public void returnBook(long recordId) {
         inTransaction("归还", "归还失败", null, conn -> {
             Long bookId = borrowRecordDao.findBookId(conn, recordId);

@@ -121,16 +121,13 @@
                                     </c:url>
                                     <a class="plain-link"
                                        href="<c:out value='${editUrl}'/>">编辑</a>
-                                    <c:if test="${book.active}">
-                                        <form class="inline-form" action="<c:url value='/admin/books/deactivate'/>"
-                                              method="post">
-                                            <input type="hidden" name="csrfToken"
-                                                   value="<c:out value='${sessionScope.csrfToken}'/>">
-                                            <input type="hidden" name="bookId" value="${book.id}">
+                                    <c:url var="shelfAction" value="${book.active ? '/admin/books/deactivate' : '/admin/books/activate'}"/>
+                                    <form class="inline-form" action="${shelfAction}" method="post">
+                                        <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>">
+                                        <input type="hidden" name="bookId" value="${book.id}">
                                         <%@ include file="book-filters.jspf" %>
-                                            <button class="link-button danger" type="submit">下架</button>
-                                        </form>
-                                    </c:if>
+                                        <button class="link-button ${book.active ? 'danger' : ''}" type="submit">${book.active ? '下架' : '上架'}</button>
+                                    </form>
                                     <form class="inline-form" method="post"
                                           action="<c:url value='/admin/books/delete'/>"
                                           onsubmit="return confirm('确认删除图书编号 ' + this.elements.bookId.value + '？删除后无法恢复。')">

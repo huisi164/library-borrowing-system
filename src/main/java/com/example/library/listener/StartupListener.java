@@ -12,6 +12,8 @@ import javax.servlet.annotation.WebListener;
 
 @WebListener
 public final class StartupListener implements ServletContextListener {
+    private final CounterListener counter = new CounterListener();
+
     @Override
     public void contextInitialized(ServletContextEvent event) {
         try {
@@ -30,6 +32,7 @@ public final class StartupListener implements ServletContextListener {
                 event.getServletContext().log("Library DB ready: " + conn.getCatalog()
                         + ", MySQL " + conn.getMetaData().getDatabaseProductVersion());
             }
+            counter.contextInitialized(event);
         } catch (ClassNotFoundException | SQLException | IllegalStateException e) {
             event.getServletContext().log("数据库启动检查失败，请检查连接、权限与 05、06 迁移状态", e);
             throw new IllegalStateException("数据库启动检查失败", e);
@@ -38,6 +41,7 @@ public final class StartupListener implements ServletContextListener {
 
     @Override
     public void contextDestroyed(ServletContextEvent event) {
+        counter.contextDestroyed(event);
         com.mysql.cj.jdbc.AbandonedConnectionCleanupThread.checkedShutdown();
         for (Driver driver : Collections.list(DriverManager.getDrivers())) {
             if (driver.getClass().getClassLoader() == getClass().getClassLoader()) {

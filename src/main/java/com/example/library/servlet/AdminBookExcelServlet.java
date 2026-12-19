@@ -81,7 +81,7 @@ public final class AdminBookExcelServlet extends BaseServlet {
             if ("confirm".equals(action) || "cancel".equals(action)) {
                 BookImport batch = consume(session, userId, req.getParameter("previewToken"));
                 if ("cancel".equals(action)) {
-                    res.sendRedirect(BookListReturn.url(req).replace("/admin/books", IMPORT));
+                    res.sendRedirect(BookListReturn.url(req, IMPORT));
                     return;
                 }
                 service.confirm(batch);

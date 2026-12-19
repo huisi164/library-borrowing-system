@@ -19,6 +19,7 @@
 <main class="loans admin">
     <div class="page-head">
         <h1>借阅管理</h1>
+        <a class="add" href="<c:url value='/admin/counter'/>">取还书柜台</a>
         <a href="<c:url value='/admin/reports'/>" class="sub-link">借阅统计 <svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#arr"/></svg></a>
     </div>
     <p class="voice"><span aria-hidden="true" class="ribbon"></span>办理归还前，请核对读者和书名。</p>
@@ -102,12 +103,7 @@
                                         <c:when test="${record.returnable}">
                                             <a class="plain-link"
                                                href="<c:url value='/admin/loans/edit'/>?recordId=${record.id}">编辑应还日</a>
-                                            <form class="inline-form" action="<c:url value='/admin/loans/return'/>" method="post">
-                                                <input type="hidden" name="csrfToken"
-                                                       value="<c:out value='${sessionScope.csrfToken}'/>">
-                                                <input type="hidden" name="recordId" value="${record.id}">
-                                                <button class="link-button" type="submit">归还</button>
-                                            </form>
+                                            <a class="plain-link" href="<c:url value='/admin/counter'/>">核码归还</a>
                                         </c:when>
                                         <c:otherwise>
                                             <form class="inline-form" action="<c:url value='/admin/loans/delete'/>" method="post"

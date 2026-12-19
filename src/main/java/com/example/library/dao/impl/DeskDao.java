@@ -16,6 +16,9 @@ public final class DeskDao {
         return new DeskDao(connection);
     }
 
+    /** 供库存、信誉与通知服务加入当前事务。只允许外层 transact 控制事务生命周期。 */
+    public Connection connection() { return connection; }
+
     public interface Work<T> { T run(DeskDao db) throws SQLException; }
 
     public static <T> T transact(Work<T> work) {

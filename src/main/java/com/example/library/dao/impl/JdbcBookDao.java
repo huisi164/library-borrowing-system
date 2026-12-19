@@ -178,12 +178,21 @@ public final class JdbcBookDao implements BookDao {
 
     @Override
     public int deactivate(long bookId) {
+        return changeShelf(bookId, DEACTIVATE);
+    }
+
+    @Override
+    public int activate(long bookId) {
+        return changeShelf(bookId, "UPDATE books SET is_active = 1 WHERE id = ? AND is_active = 0");
+    }
+
+    private int changeShelf(long bookId, String sql) {
         try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(DEACTIVATE)) {
+             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, bookId);
             return ps.executeUpdate();
         } catch (SQLException e) {
-            throw new DataAccessException("下架图书失败", e);
+            throw new DataAccessException("更新上架状态失败", e);
         }
     }
 

@@ -10,7 +10,11 @@ final class BookListReturn {
     private BookListReturn() {}
 
     static String url(HttpServletRequest req) {
-        String target = req.getContextPath() + "/admin/books";
+        return url(req, "/admin/books");
+    }
+
+    static String url(HttpServletRequest req, String path) {
+        String target = req.getContextPath() + path;
         Long page = ServletSupport.parsePositiveLong(req.getParameter("page"));
         String keyword = req.getParameter("q");
         if (page != null && keyword != null && keyword.length() <= BookService.MAX_KEYWORD_LENGTH) {

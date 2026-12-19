@@ -50,6 +50,10 @@ public interface BookDao {
     /** 下架图书：is_active 置为 0，返回影响行数。 */
     int deactivate(long bookId);
 
+    default int activate(long bookId) {
+        throw new UnsupportedOperationException("不支持重新上架");
+    }
+
     /** 统计待取、在借、已归还及已归档的借阅记录。 */
     long countBorrowHistory(long bookId);
 

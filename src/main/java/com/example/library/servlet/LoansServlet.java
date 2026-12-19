@@ -8,6 +8,7 @@ import com.example.library.entity.Role;
 import com.example.library.exception.DataAccessException;
 import com.example.library.exception.ValidationException;
 import com.example.library.service.BorrowRecordService;
+import com.example.library.service.CounterService;
 import java.io.IOException;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -38,6 +39,9 @@ public final class LoansServlet extends BaseServlet {
             log("加载读者借阅记录失败 userId=" + user.getId(), e);
             throw new ServletException("加载借阅记录失败", e);
         }
+        CounterService counter = new CounterService();
+        req.setAttribute("holds", counter.holds(user.getId()));
+        req.setAttribute("currentLoans", counter.current(user.getId()));
         req.setAttribute("account",new com.example.library.service.ReaderDesk().overview(user.getId()));
         req.setAttribute("overdueCount", service.overdueForReader(user.getId()));
         req.setAttribute("borrowRecords", page.getRecords());

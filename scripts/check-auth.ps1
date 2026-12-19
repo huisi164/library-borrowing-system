@@ -92,6 +92,68 @@ function Get-ReaderId($response,$name) {
     if(!$idMatch.Success){throw "缺少目标读者 $name"}
     return $idMatch.Groups[1].Value
 }
+# 两个账号均由本脚本创建，校验消息、码和权限后由原有流程删除。
+function Test-ReaderAccount($reader, $readerToken, $id, $otherId, $mgr, $mt) {
+    $issue = @{csrfToken=$readerToken; userId=$otherId}
+    Confirm-Response (Invoke-TestRequest $reader '/loans') 200 '' '信誉 3 分'
+    Confirm-Response (Invoke-TestRequest $reader '/loans/code' @{csrfToken='bad'}) 403
+    Confirm-Response (Invoke-TestRequest $reader '/loans/code' $issue) 302 '/loans'
+    $page = Invoke-TestRequest $reader '/loans'
+    $code = [regex]::Match($page.Content,'<code class="desk-code">([A-Za-z0-9]{10})</code>').Groups[1].Value
+    if (!$code -or $code -cnotmatch '[A-Z]' -or $code -cnotmatch '[a-z]' -or $code -notmatch '\d') {
+        throw '本人码缺失或格式错误'
+    }
+    Confirm-Response (Invoke-TestRequest $reader '/loans/code' $issue) 302 '/loans'
+    $page = Invoke-TestRequest $reader '/loans'
+    Confirm-Response $page 200 '' '已有有效借阅码'
+    if (!$page.Content.Contains($code)) { throw '重复申请替换了原码' }
+    $form = @{action='credit';userId=$id;credit=4;csrfToken=$readerToken}
+    Confirm-Response (Invoke-TestRequest $reader '/admin/account' $form) 403
+    $form.csrfToken=$mt
+    Confirm-Response (Invoke-TestRequest $mgr '/admin/account' $form) 302 '/admin/users'
+    Confirm-Response (Invoke-TestRequest $reader '/loans') 200 '' '信誉 4 分 · 已用 0 / 7'
+    $form.credit=6
+    Confirm-Response (Invoke-TestRequest $mgr '/admin/account' $form) 302 '/admin/users'
+    Confirm-Response (Invoke-TestRequest $mgr '/admin/users') 200 '' '请选择 1 至 5 分'
+    $revoke=@{action='revoke';userId=$id;code=$code;csrfToken=$mt}
+    Confirm-Response (Invoke-TestRequest $mgr '/admin/account' $revoke) 302 '/admin/users'
+    Confirm-Response (Invoke-TestRequest $reader '/loans') 200 '' '申请借阅码'
+    Confirm-Response (Invoke-TestRequest $reader '/loans/code' $issue) 302 '/loans'
+    Confirm-Response (Invoke-TestRequest $mgr '/admin/account' $revoke) 302 '/admin/users'
+    Confirm-Response (Invoke-TestRequest $mgr '/admin/users') 200 '' '借阅码无效或已注销'
+
+    foreach ($action in 'send','recall') {
+        Confirm-Response (Invoke-TestRequest $reader '/messages' @{action=$action;ids=$id;csrfToken=$readerToken}) 403
+    }
+    Confirm-Response (Invoke-TestRequest $mgr '/messages' @{action='send';csrfToken=$mt}) 302 '/admin/users'
+    Confirm-Response (Invoke-TestRequest $mgr '/admin/users') 200 '' '请选择 1 至 100'
+    Confirm-Response (Invoke-TestRequest $mgr '/messages' @{action='send';csrfToken=$mt;ids=$id;body=('字'*801)}) 302 '/admin/users'
+    Confirm-Response (Invoke-TestRequest $mgr '/admin/users') 200 '' '请输入 1 至 800'
+    $tag = [guid]::NewGuid().ToString('N')
+    $body = [uri]::EscapeDataString("中文<$tag>")
+    $post = 'action=send&ids='+$id+'&ids='+$otherId+'&body='+$body+'&csrfToken='+[uri]::EscapeDataString($mt)
+    Confirm-Response (Invoke-TestRequest $mgr '/messages' $post) 302 '/messages?box=sent'
+    $inbox = Invoke-TestRequest $reader '/messages'
+    Confirm-Response $inbox 200 '' '借阅码已注销'
+    if (!$inbox.Content.Contains("中文&lt;$tag&gt;")) { throw '消息未送达或未转义' }
+    $sent = Invoke-TestRequest $mgr '/messages?box=sent'
+    $ids = [regex]::Matches($sent.Content,'name="ids" value="(\d+)"')
+    if ($ids.Count -lt 2 -or ([regex]::Matches($sent.Content,$tag)).Count -ne 2) { throw '群发数量不对' }
+    $letters = [regex]::Matches($sent.Content,'(?s)<label class="letter">.*?</label>') |
+        Where-Object { $_.Value.Contains($tag) }
+    $selected = @($letters | ForEach-Object { [regex]::Match($_.Value,'name="ids" value="(\d+)"').Groups[1].Value })
+    if ($selected.Count -ne 2 -or $selected -contains '') { throw '无法确认本次群发的消息编号' }
+    $batch = '&ids='+$selected[0]+'&ids='+$selected[1]+'&csrfToken='
+    Confirm-Response (Invoke-TestRequest $reader '/messages' ('action=hide'+$batch+[uri]::EscapeDataString($readerToken))) 302 '/messages'
+    $inbox = Invoke-TestRequest $reader '/messages'
+    Confirm-Response $inbox 200 '' '本次未做更改'
+    if (!$inbox.Content.Contains($tag)) { throw '混合选择出现部分删除' }
+    Confirm-Response (Invoke-TestRequest $mgr '/messages' ('action=recall'+$batch+[uri]::EscapeDataString($mt))) 302 '/messages?box=sent'
+    $inbox = Invoke-TestRequest $reader '/messages'
+    Confirm-Response $inbox 200
+    if ($inbox.Content.Contains($tag)) { throw '批量撤回后仍可见' }
+    Write-Host 'PASS 借阅码、信誉分、消息权限、混合选择回滚与批量撤回'
+}
 $prefix='联调_!%'+[guid]::NewGuid().ToString('N').Substring(0,9)
 $user=$prefix+'a'
 $pw='Test-'+[guid]::NewGuid().ToString('N')
@@ -142,6 +204,8 @@ $second=Invoke-TestRequest $mgr ([Net.WebUtility]::HtmlDecode($link).Substring(8
 Confirm-Response $second 200 '' '共 12 位读者 · 第 2 / 2 页'
 if((Get-RowCount $first) -ne 10 -or (Get-RowCount $second) -ne 2){throw '分页数量错误'}
 $id=Get-ReaderId $second $user
+$otherId=Get-ReaderId $first "${prefix}11"
+Test-ReaderAccount $reader $readerToken $id $otherId $mgr $mt
 Confirm-Response (Invoke-TestRequest $mgr "/admin/users/edit?userId=$id") 200 '' $user
 $edit=@{userId=$id;username=$user;csrfToken=$mt}
 Confirm-Response (Invoke-TestRequest $mgr '/admin/users/update' $edit) 302 '/admin/users'

@@ -113,13 +113,13 @@ public final class JdbcReaderDao implements ReaderDao {
 
     @Override
     public boolean delete(long id) {
-        // 两张历史表的 RESTRICT 外键同时防止并发借阅与删除互相覆盖。
+        // 待取、借阅和归档表的 RESTRICT 外键同时防止并发借阅与删除互相覆盖。
         String sql = "DELETE FROM users WHERE id=? AND role='READER'";
         try (Connection conn = DBUtil.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, id);
             return ps.executeUpdate() == 1;
         } catch (SQLException e) {
-            if (e.getErrorCode() == 1451) throw new BusinessException("该读者有借阅记录，无法删除。", e);
+            if (e.getErrorCode() == 1451) throw new BusinessException("该读者有待领取、借阅或归档记录，无法删除。", e);
             throw new DataAccessException("删除读者失败", e);
         }
     }

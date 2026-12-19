@@ -47,6 +47,10 @@ public final class AdminBookFormServlet extends BaseServlet {
             Book book = service.requireBook(bookId);
             req.setAttribute("hasCover", book.isCoverPresent());
             BookForm form = BookForm.of(book.getId(), book.getTitle(), book.getAuthor(), book.getTotalCopies());
+            form.setIsbn(book.getIsbn());
+            form.setPublisher(book.getPublisher());
+            if (book.getPublishedOn() != null) form.setPublishedOn(book.getPublishedOn().toString());
+            form.setMinScore(String.valueOf(book.getMinScore()));
             if (book.getCategoryId() != null) form.setCategoryId(book.getCategoryId().toString());
             req.setAttribute("bookForm", form);
         } catch (NotFoundException e) {

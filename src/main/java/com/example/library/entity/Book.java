@@ -1,6 +1,14 @@
 package com.example.library.entity;
 
 public final class Book {
+    private final Publication publication;
+
+    public Publication getPublication() { return publication; }
+    public String getIsbn() { return publication.isbn(); }
+    public String getPublisher() { return publication.publisher(); }
+    public java.time.LocalDate getPublishedOn() { return publication.publishedOn(); }
+    public int getMinScore() { return publication.minScore(); }
+
     private final long id;
     private final String title;
     private final String author;
@@ -32,6 +40,13 @@ public final class Book {
 
     public Book(long id, String title, String author, int totalCopies, int availableCopies,
                 boolean active, Long categoryId, String categoryName, boolean coverPresent) {
+        this(id, title, author, totalCopies, availableCopies, active, categoryId, categoryName,
+                coverPresent, Publication.DEFAULT);
+    }
+
+    public Book(long id, String title, String author, int totalCopies, int availableCopies,
+                boolean active, Long categoryId, String categoryName, boolean coverPresent, Publication publication) {
+        this.publication = publication;
         this.coverPresent = coverPresent;
         this.categoryId = categoryId;
         this.categoryName = categoryName;

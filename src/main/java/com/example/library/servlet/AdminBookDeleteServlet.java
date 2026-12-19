@@ -5,8 +5,6 @@ import com.example.library.exception.DataAccessException;
 import com.example.library.exception.NotFoundException;
 import com.example.library.service.BookService;
 import java.io.IOException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
@@ -41,14 +39,6 @@ public final class AdminBookDeleteServlet extends BaseServlet {
             log("删除图书失败 bookId=" + bookId, e);
             throw new ServletException("删除图书失败", e);
         }
-        String target = req.getContextPath() + "/admin/books";
-        Long page = ServletSupport.parsePositiveLong(req.getParameter("page"));
-        String keyword = req.getParameter("q");
-        if (page != null && keyword != null && keyword.length() <= BookService.MAX_KEYWORD_LENGTH) {
-            target += "?q=" + URLEncoder.encode(keyword, StandardCharsets.UTF_8) + "&page=" + page;
-            Long categoryId = ServletSupport.parsePositiveLong(req.getParameter("categoryId"));
-            if (categoryId != null) target += "&categoryId=" + categoryId;
-        }
-        res.sendRedirect(target);
+        res.sendRedirect(BookListReturn.url(req));
     }
 }

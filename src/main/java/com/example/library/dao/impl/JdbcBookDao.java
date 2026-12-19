@@ -3,6 +3,7 @@ package com.example.library.dao.impl;
 import com.example.library.dao.BookDao;
 import com.example.library.dto.BookPage;
 import com.example.library.entity.Book;
+import com.example.library.entity.Publication;
 import com.example.library.exception.DataAccessException;
 import com.example.library.exception.ValidationException;
 import com.example.library.util.DBUtil;
@@ -19,13 +20,13 @@ import java.util.List;
  */
 public final class JdbcBookDao implements BookDao {
     private static final String COLUMNS = "b.id, title, author, total_copies, available_copies, is_active, "
-            + "category_id, c.name AS category_name, b.cover_jpeg IS NOT NULL AS has_cover";
+            + "isbn, publisher, published_on, min_score, category_id, c.name AS category_name, b.cover_jpeg IS NOT NULL AS has_cover";
     private static final String SOURCE = " FROM books b LEFT JOIN categories c ON c.id = b.category_id";
     private static final String FIND_BY_ID = "SELECT " + COLUMNS + SOURCE + " WHERE b.id = ?";
     private static final String LOCK_BY_ID = "SELECT id FROM books WHERE id = ? FOR UPDATE";
     private static final String DECREMENT_AVAILABLE =
             "UPDATE books SET available_copies = available_copies - 1 "
-                    + "WHERE id = ? AND is_active = 1 AND available_copies > 0";
+                    + "WHERE id = ? AND is_active = 1 AND min_score > 0 AND available_copies > 0";
     private static final String INCREMENT_AVAILABLE =
             "UPDATE books SET available_copies = available_copies + 1 "
                     + "WHERE id = ? AND available_copies < total_copies";
@@ -33,16 +34,18 @@ public final class JdbcBookDao implements BookDao {
             "SELECT " + COLUMNS + SOURCE + " WHERE is_active = 1";
     private static final String SEARCH_ALL_HEAD = "SELECT " + COLUMNS + SOURCE + " WHERE 1 = 1";
     private static final String KEYWORD_FILTER =
-            " AND (title LIKE ? ESCAPE '!' OR author LIKE ? ESCAPE '!')";
+            " AND (title LIKE ? ESCAPE '!' OR author LIKE ? ESCAPE '!' "
+                    + "OR publisher LIKE ? ESCAPE '!' OR isbn LIKE ? ESCAPE '!')";
     private static final String ORDER_TAIL = " ORDER BY b.id DESC";
     private static final String INSERT =
-            "INSERT INTO books (title, author, total_copies, available_copies, is_active, category_id, cover_jpeg) "
-                    + "VALUES (?, ?, ?, ?, 1, ?, ?)";
+            "INSERT INTO books (title, author, total_copies, available_copies, is_active, category_id, cover_jpeg, isbn, publisher, published_on, min_score) "
+                    + "VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)";
     private static final String UPDATE_META = "UPDATE books SET title = ?, author = ?, category_id = ?";
     private static final String DEACTIVATE = "UPDATE books SET is_active = 0 WHERE id = ? AND is_active = 1";
     private static final String COUNT_BORROW_HISTORY =
             "SELECT (SELECT COUNT(*) FROM borrow_records WHERE book_id = ?) "
-                    + "+ (SELECT COUNT(*) FROM borrow_record_archive WHERE book_id = ?)";
+                    + "+ (SELECT COUNT(*) FROM borrow_record_archive WHERE book_id = ?) "
+                    + "+ (SELECT COUNT(*) FROM pickup_holds WHERE book_id = ?)";
     private static final String DELETE_BY_ID = "DELETE FROM books WHERE id = ?";
 
     @Override
@@ -126,8 +129,10 @@ public final class JdbcBookDao implements BookDao {
             ps.setInt(4, book.getTotalCopies());
             ps.setObject(5, book.getCategoryId(), java.sql.Types.BIGINT);
             ps.setBytes(6, coverJpeg);
+            bindPublication(ps, 7, book.getPublication());
             return ps.executeUpdate();
         } catch (SQLException e) {
+            if (e.getErrorCode() == 1062) throw new ValidationException("ISBN 已存在，请核对书目", "isbn");
             if (e.getErrorCode() == 1452) throw missingCategory();
             throw new DataAccessException("新增图书失败", e);
         }
@@ -135,17 +140,37 @@ public final class JdbcBookDao implements BookDao {
 
     @Override
     public int updateMeta(long bookId, String title, String author, Long categoryId, byte[] coverJpeg, boolean removeCover) {
+        return updateMeta(bookId, title, author, categoryId, coverJpeg, removeCover, null);
+    }
+
+    private static void bindPublication(PreparedStatement ps, int index, Publication data) throws SQLException {
+        ps.setString(index++, data.isbn());
+        ps.setString(index++, data.publisher());
+        ps.setObject(index++, data.publishedOn(), java.sql.Types.DATE);
+        ps.setInt(index, data.minScore());
+    }
+
+    @Override
+    public int updateMeta(long bookId, String title, String author, Long categoryId, byte[] coverJpeg,
+                          boolean removeCover, Publication publication) {
         // 未操作封面时不写该列，避免覆盖其他管理员刚上传的图片。
         boolean changeCover = removeCover || coverJpeg != null;
-        String sql = UPDATE_META + (changeCover ? ", cover_jpeg = ?" : "") + " WHERE id = ?";
+        String extra = publication == null ? "" : ", isbn = ?, publisher = ?, published_on = ?, min_score = ?";
+        String sql = UPDATE_META + extra + (changeCover ? ", cover_jpeg = ?" : "") + " WHERE id = ?";
         try (Connection conn = DBUtil.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, title);
             ps.setString(2, author);
             ps.setObject(3, categoryId, java.sql.Types.BIGINT);
-            if (changeCover) ps.setBytes(4, coverJpeg);
-            ps.setLong(changeCover ? 5 : 4, bookId);
+            int index = 4;
+            if (publication != null) {
+                bindPublication(ps, index, publication);
+                index += 4;
+            }
+            if (changeCover) ps.setBytes(index++, coverJpeg);
+            ps.setLong(index, bookId);
             return ps.executeUpdate();
         } catch (SQLException e) {
+            if (e.getErrorCode() == 1062) throw new ValidationException("ISBN 已存在，请核对书目", "isbn");
             if (e.getErrorCode() == 1452) throw missingCategory();
             throw new DataAccessException("更新图书失败", e);
         }
@@ -168,6 +193,7 @@ public final class JdbcBookDao implements BookDao {
              PreparedStatement ps = conn.prepareStatement(COUNT_BORROW_HISTORY)) {
             ps.setLong(1, bookId);
             ps.setLong(2, bookId);
+            ps.setLong(3, bookId);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? rs.getLong(1) : 0L;
             }
@@ -189,8 +215,22 @@ public final class JdbcBookDao implements BookDao {
 
     @Override
     public BookPage searchPage(String keyword, boolean activeOnly, long requestedPage, Long categoryId) {
-        String head = activeOnly ? SEARCH_ACTIVE_HEAD : SEARCH_ALL_HEAD;
-        String query = filteredSql(head, keyword) + (categoryId == null ? "" : " AND category_id = ?");
+        return searchPage(keyword, activeOnly ? "on" : "", requestedPage, categoryId);
+    }
+
+    private static String matching(String keyword, String shelf, Long categoryId) {
+        String head = switch (shelf) {
+            case "on" -> SEARCH_ACTIVE_HEAD;
+            case "off" -> SEARCH_ALL_HEAD + " AND is_active = 0";
+            case "" -> SEARCH_ALL_HEAD;
+            default -> throw new IllegalArgumentException("未知上架状态");
+        };
+        return filteredSql(head, keyword) + (categoryId == null ? "" : " AND category_id = ?");
+    }
+
+    @Override
+    public BookPage searchPage(String keyword, String shelf, long requestedPage, Long categoryId) {
+        String query = matching(keyword, shelf, categoryId);
         try (Connection conn = DBUtil.getConnection()) {
             // 统计和取数使用同一快照，避免并发下架时末页数据与总数不符。
             conn.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
@@ -222,8 +262,11 @@ public final class JdbcBookDao implements BookDao {
 
     /** 导出以当前筛选条件读取全部页，逐行交付，避免加载所有书目和封面。 */
     public void forEachMatching(String keyword, Long categoryId, java.util.function.Consumer<Book> consumer) {
-        String sql = filteredSql(SEARCH_ALL_HEAD, keyword)
-                + (categoryId == null ? "" : " AND category_id = ?") + ORDER_TAIL;
+        forEachMatching(keyword, categoryId, "", consumer);
+    }
+
+    public void forEachMatching(String keyword, Long categoryId, String shelf, java.util.function.Consumer<Book> consumer) {
+        String sql = matching(keyword, shelf, categoryId) + ORDER_TAIL;
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY)) {
             ps.setFetchSize(Integer.MIN_VALUE); // Connector/J 流式读取
@@ -259,6 +302,9 @@ public final class JdbcBookDao implements BookDao {
             String pattern = "%" + escapeLike(keyword) + "%";
             ps.setString(index++, pattern);
             ps.setString(index++, pattern);
+            ps.setString(index++, pattern);
+            String isbn = Publication.compact(keyword);
+            ps.setString(index++, isbn.isEmpty() ? null : "%" + escapeLike(isbn) + "%");
         }
         if (categoryId != null) ps.setLong(index++, categoryId);
         return index;
@@ -294,6 +340,8 @@ public final class JdbcBookDao implements BookDao {
     private static Book readBook(ResultSet rs) throws SQLException {
         return new Book(rs.getLong("id"), rs.getString("title"), rs.getString("author"),
                 rs.getInt("total_copies"), rs.getInt("available_copies"), rs.getBoolean("is_active"),
-                rs.getObject("category_id", Long.class), rs.getString("category_name"), rs.getBoolean("has_cover"));
+                rs.getObject("category_id", Long.class), rs.getString("category_name"), rs.getBoolean("has_cover"),
+                new Publication(rs.getString("isbn"), rs.getString("publisher"),
+                        rs.getObject("published_on", java.time.LocalDate.class), rs.getInt("min_score")));
     }
 }

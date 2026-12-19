@@ -10,6 +10,22 @@ public final class BookForm {
     public String getCategoryId() { return categoryId; }
     public void setCategoryId(String value) { categoryId = value; }
 
+    private String isbn;
+    public String getIsbn() { return isbn; }
+    public void setIsbn(String value) { isbn = value; }
+
+    private String publisher;
+    public String getPublisher() { return publisher; }
+    public void setPublisher(String value) { publisher = value; }
+
+    private String publishedOn;
+    public String getPublishedOn() { return publishedOn; }
+    public void setPublishedOn(String value) { publishedOn = value; }
+
+    private String minScore;
+    public String getMinScore() { return minScore; }
+    public void setMinScore(String value) { minScore = value; }
+
     private byte[] coverUpload;
     private boolean removeCover;
 
@@ -47,7 +63,7 @@ public final class BookForm {
     public String getTotalCopies() { return totalCopies; }
     public void setTotalCopies(String totalCopies) { this.totalCopies = totalCopies == null ? "" : totalCopies; }
 
-    /** 编辑态只允许改书名、作者、分类和封面，总册数以数据库为准。 */
+    /** 编辑态只修改书目资料和封面，总册数以数据库为准。 */
     public boolean isEdit() {
         return !bookId.isEmpty();
     }

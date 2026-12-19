@@ -1,0 +1,4 @@
+<input type="hidden" name="q" value="<c:out value='${keyword}'/>">
+<input type="hidden" name="filterCategoryId" value="<c:out value='${categoryId}'/>">
+<input type="hidden" name="shelf" value="<c:out value='${shelf}'/>">
+<input type="hidden" name="page" value="<c:out value='${pageNumber}'/>">

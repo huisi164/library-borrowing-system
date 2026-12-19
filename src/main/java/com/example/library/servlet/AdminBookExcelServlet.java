@@ -53,7 +53,8 @@ public final class AdminBookExcelServlet extends BaseServlet {
             if (template) {
                 excel.template(res.getOutputStream(), example);
             } else {
-                excel.export(req.getParameter("q"), req.getParameter("categoryId"), res.getOutputStream());
+                excel.export(req.getParameter("q"), req.getParameter("categoryId"),
+                        req.getParameter("shelf"), res.getOutputStream());
             }
         } catch (ValidationException e) {
             res.reset();
@@ -80,13 +81,13 @@ public final class AdminBookExcelServlet extends BaseServlet {
             if ("confirm".equals(action) || "cancel".equals(action)) {
                 BookImport batch = consume(session, userId, req.getParameter("previewToken"));
                 if ("cancel".equals(action)) {
-                    res.sendRedirect(req.getContextPath() + IMPORT);
+                    res.sendRedirect(BookListReturn.url(req).replace("/admin/books", IMPORT));
                     return;
                 }
                 service.confirm(batch);
                 flash(req, "success", "已导入 " + batch.additions() + " 种图书，共 " + batch.copies()
                         + " 册，跳过 " + batch.skipped() + " 条重复记录");
-                res.sendRedirect(req.getContextPath() + "/admin/books");
+                res.sendRedirect(BookListReturn.url(req));
                 return;
             }
             if (!"preview".equals(action)) throw new BusinessException("请选择文件并重新检查");

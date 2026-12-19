@@ -1,6 +1,7 @@
 <%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <c:url var="formAction" value="${bookForm.edit ? '/admin/books/update' : '/admin/books/create'}"/>
+<%@ include file="book-return.jspf" %>
 <!doctype html>
 <html lang="zh-CN">
 <head>
@@ -20,13 +21,14 @@
     <jsp:param name="section" value="books"/>
 </jsp:include>
 <main class="editor">
-    <a class="back" href="<c:url value='/admin/books'/>"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#back"/></svg>图书管理</a>
+    <a class="back" href="<c:out value='${returnUrl}'/>"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#back"/></svg>图书管理</a>
     <h1>${bookForm.edit ? '编辑图书' : '新增图书'}</h1>
     <p class="voice">${bookForm.edit ? '可更换封面或修改书目信息，库存随借还自动更新。' : '录入馆藏信息，新增图书将直接上架。'}</p>
     <c:if test="${not empty requestScope.errorMessage}">
         <p class="form-error" role="alert"><c:out value="${requestScope.errorMessage}"/></p>
     </c:if>
     <form class="entry book-entry" method="post" enctype="multipart/form-data" action="${formAction}">
+        <%@ include file="book-filters.jspf" %>
         <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>">
         <c:if test="${bookForm.edit}">
             <input type="hidden" name="bookId" value="<c:out value='${bookForm.bookId}'/>">
@@ -64,6 +66,26 @@
             <input type="text" name="author" maxlength="100" required
                    value="<c:out value='${bookForm.author}'/>">
         </label>
+        <label>ISBN（选填）
+            <input type="text" name="isbn" maxlength="32" placeholder="ISBN-10 或 ISBN-13"
+                   value="<c:out value='${bookForm.isbn}'/>">
+        </label>
+        <label>出版社（选填）
+            <input type="text" name="publisher" maxlength="120" value="<c:out value='${bookForm.publisher}'/>">
+        </label>
+        <label>出版日期（选填）
+            <input type="date" name="publishedOn" min="1000-01-01" max="9999-12-31"
+                   value="<c:out value='${bookForm.publishedOn}'/>">
+        </label>
+        <label>外借最低信誉分
+            <select class="category-choice" name="minScore">
+                <c:forEach var="score" begin="0" end="5">
+                    <option value="${score}" ${(empty bookForm.minScore ? '1' : bookForm.minScore) eq score.toString() ? 'selected' : ''}>
+                        ${score eq 0 ? '0 · 仅馆内阅览' : score}
+                    </option>
+                </c:forEach>
+            </select>
+        </label>
         <label>图书分类
             <select class="category-choice" name="categoryId">
                 <option value="">未分类</option>
@@ -86,7 +108,7 @@
         </c:choose>
         <div class="form-actions">
             <button class="primary" type="submit">保存</button>
-            <a class="plain-link" href="<c:url value='/admin/books'/>">取消</a>
+            <a class="plain-link" href="<c:out value='${returnUrl}'/>">取消</a>
         </div>
     </form>
 </main>

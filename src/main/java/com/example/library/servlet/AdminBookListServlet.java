@@ -27,7 +27,9 @@ public final class AdminBookListServlet extends BaseServlet {
         String keyword = req.getParameter("q");
         BookPage page;
         try {
-            page = service.searchForAdmin(keyword, req.getParameter("page"), req.getParameter("categoryId"));
+            page = service.searchForAdmin(keyword, req.getParameter("page"), req.getParameter("categoryId"),
+                    req.getParameter("shelf"));
+            req.setAttribute("shelf", req.getParameter("shelf"));
             req.setAttribute("categories", catalog.categories());
             req.setAttribute("categoryId", req.getParameter("categoryId"));
         } catch (ValidationException e) {

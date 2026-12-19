@@ -38,6 +38,10 @@ public final class AdminBookSaveServlet extends BaseServlet {
         form.setAuthor(req.getParameter("author"));
         form.setTotalCopies(req.getParameter("totalCopies"));
 
+        form.setIsbn(req.getParameter("isbn"));
+        form.setPublisher(req.getParameter("publisher"));
+        form.setPublishedOn(req.getParameter("publishedOn"));
+        form.setMinScore(req.getParameter("minScore"));
         Long bookId = null;
         if (editing) {
             bookId = ServletSupport.parsePositiveLong(req.getParameter("bookId"));
@@ -68,7 +72,7 @@ public final class AdminBookSaveServlet extends BaseServlet {
                 service.create(form);
             }
             flash(req, "success", editing ? "图书信息已更新" : "图书已新增，初始可借数等于总册数");
-            res.sendRedirect(req.getContextPath() + "/admin/books");
+            res.sendRedirect(BookListReturn.url(req));
         } catch (ValidationException e) {
             HttpSession session = req.getSession();
             if (session.getAttribute("csrfToken") == null) {
@@ -100,7 +104,7 @@ public final class AdminBookSaveServlet extends BaseServlet {
             res.sendError(HttpServletResponse.SC_NOT_FOUND, e.getMessage());
         } catch (BusinessException e) {
             flash(req, "error", e.getMessage());
-            res.sendRedirect(req.getContextPath() + "/admin/books");
+            res.sendRedirect(BookListReturn.url(req));
         } catch (DataAccessException e) {
             log("保存图书失败 editing=" + editing + " bookId=" + bookId, e);
             throw new ServletException("保存图书失败", e);

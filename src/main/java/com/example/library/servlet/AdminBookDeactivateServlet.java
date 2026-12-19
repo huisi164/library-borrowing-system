@@ -39,6 +39,6 @@ public final class AdminBookDeactivateServlet extends BaseServlet {
             log("下架图书失败 bookId=" + bookId, e);
             throw new ServletException("下架图书失败", e);
         }
-        res.sendRedirect(req.getContextPath() + "/admin/books");
+        res.sendRedirect(BookListReturn.url(req));
     }
 }

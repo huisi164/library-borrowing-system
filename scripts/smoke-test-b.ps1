@@ -1,4 +1,5 @@
-param([string]$Base = "http://127.0.0.1:8080/library")
+# 仅限已导入 01、02 和 src/test/resources/b-counter.sql 的独立演示实例。
+param([ValidatePattern('^http://(127\.0\.0\.1|localhost):[0-9]+/library$')][string]$Base = "http://127.0.0.1:8080/library")
 
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $ErrorActionPreference = "Stop"
@@ -55,7 +56,7 @@ function Q($text) { return [uri]::EscapeDataString($text) }
 function Get-BookRow($response, $title) {
     if ($response.Status -ne 200) { throw "检索失败 HTTP $($response.Status)" }
     $cell = '<td>(?:<a class="cover-link" [^>]*><img [^>]*></a>)?' +
-        [regex]::Escape([Net.WebUtility]::HtmlEncode($title)) + '</td>'
+        [regex]::Escape([Net.WebUtility]::HtmlEncode($title)) + '<small class="book-details">'
     $rows = @([regex]::Matches($response.Body, '(?s)<tr>.*?</tr>') |
         Where-Object { $_.Value -cmatch $cell })
     if ($rows.Count -ne 1) { throw "书名 $title 应唯一，实际命中 $($rows.Count) 行" }
@@ -112,22 +113,43 @@ $rl = Req $reader "$BASE/login" "POST" @{ username = "reader1"; password = "read
 Note "读者登录" (($rl.Status -eq 302) -and $rl.Location -match "/books") "status=$($rl.Status) location=$($rl.Location)"
 
 $s = Req $reader ("$BASE/books?q=" + (Q $bookTitle))
-Note "读者中文检索命中新书" ((Get-BookId (Get-BookRow $s $bookTitle)) -eq $newId) "bookId=$newId"
+Note "读者中文检索命中新书" ((Get-BookRow $s $bookTitle).Contains("B组")) "命中本批样书"
 $rtok = Csrf $s.Body
-
-$loan = Req $reader "$BASE/loans/borrow" "POST" @{ bookId = $newId; csrfToken = $rtok }
-$after = Req $reader ("$BASE/books?q=" + (Q $bookTitle))
-$borrowed = Get-BookRow $after $bookTitle
-Note "借出后库存 1 → 0，按钮变暂无可借" ($loan.Status -eq 302 -and $borrowed.Contains("暂无可借") -and $borrowed -match '<td>0</td>\s*<td>1</td>') "bookId=$newId"
-
-function Test-HistoryProtection($state) {
-    $attempt = Req $admin "$BASE/admin/books/delete" POST @{ bookId=$newId; csrfToken=$tok }
-    $result = Req $admin ("$BASE/admin/books?q=" + (Q $bookTitle))
-    $exists = (Get-BookId (Get-BookRow $result $bookTitle)) -eq $newId
-    Note "$state 图书禁止删除" ($attempt.Status -eq 302 -and $exists -and
-        $result.Body.Contains('该书存在借阅记录，无法删除，可改为下架')) "bookId=$newId"
+$other = New-Client
+$otherToken = Csrf (Req $other "$Base/login").Body
+$login2 = Req $other "$Base/login" POST @{username='reader2';password='reader123';csrfToken=$otherToken}
+if ($login2.Status -ne 302) { throw '第二读者登录失败' }
+$sampleUrl = "$Base/books?categoryId=3&q=" + (Q '书单样例')
+$mine = Req $reader "$sampleUrl&userId=3"
+$theirs = Req $other "$sampleUrl&userId=2"
+if (!$mine.Body.Contains('书单样例11')) { throw '请先在独立空库导入 01、02 和 b-counter.sql' }
+Note '零库存仍优先显示本人在借和待取' ((Get-BookRow $mine '书单样例11').Contains('我已借阅') -and
+    (Get-BookRow $mine '书单样例10').Contains('待领取')) '同页两种状态'
+Note '伪造 userId 不改变归属' ((Get-BookRow $theirs '书单样例11').Contains('暂无可借') -and
+    (Get-BookRow $theirs '书单样例10').Contains('暂无可借') -and
+    (Get-BookRow $theirs '书单样例07').Contains('我已借阅') -and
+    (Get-BookRow $mine '书单样例07').Contains('暂无可借')) '切换两账号'
+Note '仅显示有效记录和上架书' (!(Get-BookRow $mine '书单样例09').Contains('我已借阅') -and
+    !(Get-BookRow $mine '书单样例08').Contains('待领取') -and !$mine.Body.Contains('书单样例12') -and
+    !$mine.Body.Contains('/admin/books')) '已还、超时、下架及管理入口'
+$applyCode = Req $reader "$Base/loans/code" POST @{csrfToken=$rtok}
+$mine = Req $reader $sampleUrl
+$eligible = Get-BookRow $mine '书单样例09'
+Note '只核验申请表单，不执行旧版直接借还' ($applyCode.Status -eq 302 -and
+    $eligible -match 'action="[^"]*/loans/borrow" method="post"' -and
+    ([regex]::Matches($eligible,'name="([^"]+)"') | ForEach-Object { $_.Groups[1].Value }) -join ',' -eq 'csrfToken,bookId' -and
+    (Get-BookId $eligible) -eq 109) 'POST 仅两字段'
+Note '借阅限制与消息入口' ((Get-BookRow $mine '书单样例05').Contains('信誉分不足') -and
+    (Get-BookRow $mine '书单样例06').Contains('仅馆内阅览') -and $mine.Body.Contains('/messages')) '门槛、馆内阅览、消息'
+foreach ($n in '11','10','09','03') {
+    $title = "书单样例$n"
+    $url = "$Base/admin/books?q=" + (Q $title)
+    $id = Get-BookId (Get-BookRow (Req $admin $url) $title)
+    $attempt = Req $admin "$Base/admin/books/delete" POST @{bookId=$id; csrfToken=$tok}
+    $result = Req $admin $url
+    Note "拒删样例$n" ($attempt.Status -eq 302 -and $result.Body.Contains('无法删除') -and
+        (Get-BookId (Get-BookRow $result $title)) -eq $id) '在借、待取、已还或归档'
 }
-Test-HistoryProtection '在借'
 
 # ============ 下架 ============
 $a2 = Req $admin ("$BASE/admin/books?q=" + (Q $bookTitle))
@@ -143,21 +165,6 @@ $dd = Req $admin "$BASE/admin/books/deactivate" "POST" @{ bookId = $newId; csrfT
 $ad = Req $admin "$BASE/admin/books"
 Note "重复下架给友好提示" (($dd.Status -eq 302) -and $ad.Body.Contains("该图书已下架")) "提示出现=$($ad.Body.Contains('该图书已下架'))"
 
-# ============ 归还 ============
-$lp2 = Req $admin "$BASE/admin/loans"
-$loanRows = [regex]::Matches($lp2.Body, '(?s)<tr>.*?</tr>') |
-    Where-Object { $_.Value.Contains("<td>$bookTitle</td>") -and $_.Value.Contains("<td>reader1</td>") }
-if (@($loanRows).Count -ne 1) { throw "找不到本批次唯一借阅记录，停止归还" }
-$mrec = [regex]::Match($loanRows.Value, 'name="recordId"\s+value="(\d+)"')
-if (!$mrec.Success) { throw "本批次借阅记录没有归还入口" }
-$recId = $mrec.Groups[1].Value
-$ltok = Csrf $lp2.Body
-$ret = Req $admin "$BASE/admin/loans/return" "POST" @{ recordId = $recId; csrfToken = $ltok }
-$l5 = Req $admin ("$BASE/admin/books?q=" + (Q $bookTitle))
-$stockOk = Test-BookStock (Get-BookRow $l5 $bookTitle) $newId 1 1
-Test-HistoryProtection '已归还'
-Note "已下架图书仍可归还，库存 0 → 1" (($ret.Status -eq 302) -and $stockOk) "recordId=$recId status=$($ret.Status) 库存回到1=$stockOk"
-
 # ============ 字面匹配 % _ ! ============
 $specials = @(
     @{ title = "百分比%$run"; query = "%$run"; label = "%" },
@@ -170,7 +177,7 @@ foreach ($sp in $specials) {
     $cc = Req $admin "$BASE/admin/books/create" "POST" @{ title = $sp.title; author = "B组"; totalCopies = "1"; csrfToken = $tk }
     $f = Req $admin ("$BASE/admin/books?q=" + (Q $sp.query))
     $rows = ([regex]::Matches($f.Body, "<tr>")).Count - 1
-    $hit = (Get-BookRow $f $sp.title).Contains("<td>$($sp.title)</td>")
+    $hit = (Get-BookRow $f $sp.title).Contains("<td>$($sp.title)<small")
     Note ("字面匹配 " + $sp.label) (($cc.Status -eq 302) -and $hit -and ($rows -eq 1)) "命中行数=$rows"
 }
 
@@ -237,6 +244,10 @@ Note '拒绝伪图片和超限文件并保留原封面' ($fake -eq 400 -and $too
 $withCover = Get-BookRow (Req $admin ("$BASE/admin/books?q=" + (Q $editedTitle))) $editedTitle
 Note '上传封面不改变库存' ($withCover.Contains('class="cover-link"') -and
     (Test-BookStock $withCover $tempId 2 2)) "bookId=$tempId"
+$removed = Req $admin "$Base/admin/books/update" POST ($coverFields + @{removeCover=1})
+$missing = Req $reader $coverUrl
+Note '主动移除封面后返回 404' ($removed.Status -eq 302 -and $missing.Status -eq 404) "status=$($missing.Status)"
+if ((Submit-BookCover $admin $coverFields $sampleBytes) -ne 302) {throw '重新上传封面失败'}
 $deleteUrl = "$BASE/admin/books/delete"
 $getDelete = Req $admin ("${deleteUrl}?bookId=$tempId")
 $noToken = Req $admin $deleteUrl POST @{bookId=$tempId}
@@ -302,8 +313,8 @@ foreach ($role in @(
         $nextUri = [uri]::new([uri]$Base, $nextPath)
         if ($nextUri.Authority -ne ([uri]$Base).Authority) { throw "翻页地址异常" }
         $second = Req $role.client $nextUri.AbsoluteUri
-        $firstTitles = [regex]::Matches($first.Body, '(?s)<tr>\s*<td>([^<]+)</td>')
-        $secondTitles = [regex]::Matches($second.Body, '(?s)<tr>\s*<td>([^<]+)</td>')
+        $firstTitles = [regex]::Matches($first.Body, '(?s)<tr>\s*<td>([^<]+)<small class="book-details">')
+        $secondTitles = [regex]::Matches($second.Body, '(?s)<tr>\s*<td>([^<]+)<small class="book-details">')
         $actual = @($firstTitles + $secondTitles | ForEach-Object { $_.Groups[1].Value })
         $expected = $titles[($role.count - 1)..0]
         $ok = $first.Status -eq 200 -and $second.Status -eq 200 -and

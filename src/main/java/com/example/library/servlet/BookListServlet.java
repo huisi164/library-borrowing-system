@@ -1,6 +1,7 @@
 package com.example.library.servlet;
 
 import com.example.library.dto.BookPage;
+import com.example.library.service.ReaderBooks;
 import com.example.library.dao.impl.JdbcBookDao;
 import com.example.library.dao.impl.JdbcBorrowRecordDao;
 import com.example.library.service.BorrowRecordService;
@@ -29,6 +30,8 @@ public final class BookListServlet extends BaseServlet {
         BookPage page;
         try {
             page = service.searchForReader(keyword, req.getParameter("page"), req.getParameter("categoryId"));
+            long uid = ServletSupport.currentUser(req).getId();
+            req.setAttribute("readerBooks", ReaderBooks.load(uid, page.books()));
             req.setAttribute("categories", catalog.categories());
             req.setAttribute("categoryId", req.getParameter("categoryId"));
         } catch (ValidationException e) {

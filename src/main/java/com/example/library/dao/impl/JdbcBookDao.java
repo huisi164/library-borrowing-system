@@ -19,7 +19,7 @@ import java.util.List;
  */
 public final class JdbcBookDao implements BookDao {
     private static final String COLUMNS = "b.id, title, author, total_copies, available_copies, is_active, "
-            + "category_id, c.name AS category_name";
+            + "category_id, c.name AS category_name, b.cover_jpeg IS NOT NULL AS has_cover";
     private static final String SOURCE = " FROM books b LEFT JOIN categories c ON c.id = b.category_id";
     private static final String FIND_BY_ID = "SELECT " + COLUMNS + SOURCE + " WHERE b.id = ?";
     private static final String LOCK_BY_ID = "SELECT id FROM books WHERE id = ? FOR UPDATE";
@@ -36,9 +36,9 @@ public final class JdbcBookDao implements BookDao {
             " AND (title LIKE ? ESCAPE '!' OR author LIKE ? ESCAPE '!')";
     private static final String ORDER_TAIL = " ORDER BY b.id DESC";
     private static final String INSERT =
-            "INSERT INTO books (title, author, total_copies, available_copies, is_active, category_id) "
-                    + "VALUES (?, ?, ?, ?, 1, ?)";
-    private static final String UPDATE_META = "UPDATE books SET title = ?, author = ?, category_id = ? WHERE id = ?";
+            "INSERT INTO books (title, author, total_copies, available_copies, is_active, category_id, cover_jpeg) "
+                    + "VALUES (?, ?, ?, ?, 1, ?, ?)";
+    private static final String UPDATE_META = "UPDATE books SET title = ?, author = ?, category_id = ?";
     private static final String DEACTIVATE = "UPDATE books SET is_active = 0 WHERE id = ? AND is_active = 1";
     private static final String COUNT_BORROW_HISTORY =
             "SELECT (SELECT COUNT(*) FROM borrow_records WHERE book_id = ?) "
@@ -58,6 +58,19 @@ public final class JdbcBookDao implements BookDao {
             }
         } catch (SQLException e) {
             throw new DataAccessException("查询图书失败", e);
+        }
+    }
+
+    @Override
+    public byte[] findCover(long bookId, boolean activeOnly) {
+        String sql = "SELECT cover_jpeg FROM books WHERE id = ?" + (activeOnly ? " AND is_active = 1" : "");
+        try (Connection conn = DBUtil.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, bookId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getBytes(1) : null;
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("读取封面失败", e);
         }
     }
 
@@ -104,7 +117,7 @@ public final class JdbcBookDao implements BookDao {
     }
 
     @Override
-    public int insert(Book book) {
+    public int insert(Book book, byte[] coverJpeg) {
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(INSERT)) {
             ps.setString(1, book.getTitle());
@@ -112,6 +125,7 @@ public final class JdbcBookDao implements BookDao {
             ps.setInt(3, book.getTotalCopies());
             ps.setInt(4, book.getTotalCopies());
             ps.setObject(5, book.getCategoryId(), java.sql.Types.BIGINT);
+            ps.setBytes(6, coverJpeg);
             return ps.executeUpdate();
         } catch (SQLException e) {
             if (e.getErrorCode() == 1452) throw missingCategory();
@@ -120,13 +134,16 @@ public final class JdbcBookDao implements BookDao {
     }
 
     @Override
-    public int updateMeta(long bookId, String title, String author, Long categoryId) {
-        try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(UPDATE_META)) {
+    public int updateMeta(long bookId, String title, String author, Long categoryId, byte[] coverJpeg, boolean removeCover) {
+        // 未操作封面时不写该列，避免覆盖其他管理员刚上传的图片。
+        boolean changeCover = removeCover || coverJpeg != null;
+        String sql = UPDATE_META + (changeCover ? ", cover_jpeg = ?" : "") + " WHERE id = ?";
+        try (Connection conn = DBUtil.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, title);
             ps.setString(2, author);
             ps.setObject(3, categoryId, java.sql.Types.BIGINT);
-            ps.setLong(4, bookId);
+            if (changeCover) ps.setBytes(4, coverJpeg);
+            ps.setLong(changeCover ? 5 : 4, bookId);
             return ps.executeUpdate();
         } catch (SQLException e) {
             if (e.getErrorCode() == 1452) throw missingCategory();
@@ -203,6 +220,22 @@ public final class JdbcBookDao implements BookDao {
         }
     }
 
+    /** 导出以当前筛选条件读取全部页，逐行交付，避免加载所有书目和封面。 */
+    public void forEachMatching(String keyword, Long categoryId, java.util.function.Consumer<Book> consumer) {
+        String sql = filteredSql(SEARCH_ALL_HEAD, keyword)
+                + (categoryId == null ? "" : " AND category_id = ?") + ORDER_TAIL;
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY)) {
+            ps.setFetchSize(Integer.MIN_VALUE); // Connector/J 流式读取
+            bindFilters(ps, keyword, categoryId);
+            try (ResultSet rows = ps.executeQuery()) {
+                while (rows.next()) consumer.accept(readBook(rows));
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("导出图书失败", e);
+        }
+    }
+
     private List<Book> search(String head, String keyword) {
         try (Connection conn = DBUtil.getConnection()) {
             return selectBooks(conn, filteredSql(head, keyword), keyword, null, null);
@@ -261,6 +294,6 @@ public final class JdbcBookDao implements BookDao {
     private static Book readBook(ResultSet rs) throws SQLException {
         return new Book(rs.getLong("id"), rs.getString("title"), rs.getString("author"),
                 rs.getInt("total_copies"), rs.getInt("available_copies"), rs.getBoolean("is_active"),
-                rs.getObject("category_id", Long.class), rs.getString("category_name"));
+                rs.getObject("category_id", Long.class), rs.getString("category_name"), rs.getBoolean("has_cover"));
     }
 }

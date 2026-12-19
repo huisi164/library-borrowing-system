@@ -10,6 +10,14 @@ public final class BookForm {
     public String getCategoryId() { return categoryId; }
     public void setCategoryId(String value) { categoryId = value; }
 
+    private byte[] coverUpload;
+    private boolean removeCover;
+
+    public byte[] getCoverUpload() { return coverUpload; }
+    public void setCoverUpload(byte[] value) { coverUpload = value; }
+    public boolean isRemoveCover() { return removeCover; }
+    public void setRemoveCover(boolean value) { removeCover = value; }
+
     private String title = "";
     private String author = "";
     private String totalCopies = "";
@@ -39,7 +47,7 @@ public final class BookForm {
     public String getTotalCopies() { return totalCopies; }
     public void setTotalCopies(String totalCopies) { this.totalCopies = totalCopies == null ? "" : totalCopies; }
 
-    /** 编辑态只允许改书名、作者和分类，总册数以数据库为准。 */
+    /** 编辑态只允许改书名、作者、分类和封面，总册数以数据库为准。 */
     public boolean isEdit() {
         return !bookId.isEmpty();
     }

@@ -36,6 +36,7 @@ CREATE TABLE books (
   CONSTRAINT fk_book_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT,
   title VARCHAR(200) NOT NULL,
   author VARCHAR(100) NOT NULL,
+  cover_jpeg MEDIUMBLOB NULL,
   total_copies INT NOT NULL,
   available_copies INT NOT NULL,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,

@@ -28,6 +28,21 @@ function Req($client, $url, $method = "GET", $form = $null) {
     return [pscustomobject]@{ Status = [int]$resp.StatusCode; Body = $body; Location = $loc }
 }
 
+# 在本批次临时书目上验收真实 multipart 表单，沿用登录会话与 CSRF 校验。
+function Submit-BookCover($client, $fields, [byte[]]$bytes) {
+    $data = [System.Net.Http.MultipartFormDataContent]::new()
+    try {
+        foreach ($name in $fields.Keys) {
+            $data.Add([System.Net.Http.StringContent]::new([string]$fields[$name]), $name)
+        }
+        $part = [System.Net.Http.ByteArrayContent]::new($bytes)
+        $part.Headers.ContentType = [System.Net.Http.Headers.MediaTypeHeaderValue]::new('image/png')
+        $data.Add($part, 'cover', 'sample.png')
+        $response = $client.PostAsync("$Base/admin/books/update", $data).GetAwaiter().GetResult()
+        try { return [int]$response.StatusCode } finally { $response.Dispose() }
+    } finally { $data.Dispose() }
+}
+
 function Csrf($html) {
     $m = [regex]::Match($html, 'name="csrfToken"\s+value="([^"]+)"')
     if ($m.Success) { return $m.Groups[1].Value }
@@ -39,9 +54,10 @@ function Q($text) { return [uri]::EscapeDataString($text) }
 # 在同一个结果行中定位真实书名和操作 ID，避免搜索框回显造成误判。
 function Get-BookRow($response, $title) {
     if ($response.Status -ne 200) { throw "检索失败 HTTP $($response.Status)" }
-    $cell = '<td>' + [Net.WebUtility]::HtmlEncode($title) + '</td>'
+    $cell = '<td>(?:<a class="cover-link" [^>]*><img [^>]*></a>)?' +
+        [regex]::Escape([Net.WebUtility]::HtmlEncode($title)) + '</td>'
     $rows = @([regex]::Matches($response.Body, '(?s)<tr>.*?</tr>') |
-        Where-Object { $_.Value.Contains($cell) })
+        Where-Object { $_.Value -cmatch $cell })
     if ($rows.Count -ne 1) { throw "书名 $title 应唯一，实际命中 $($rows.Count) 行" }
     return $rows[0].Value
 }
@@ -76,7 +92,7 @@ $list = Req $admin "$BASE/admin/books"
 $has = $true
 foreach ($sample in "三体", "活着", "平凡的世界") {
     $samplePage = Req $admin ("$BASE/admin/books?q=" + (Q $sample))
-    $has = $has -and $samplePage.Body.Contains("<td>$sample</td>")
+    $has = $has -and [bool](Get-BookRow $samplePage $sample)
 }
 Note "管理员图书列表含演示样书" (($list.Status -eq 200) -and $has) "status=$($list.Status) 命中3本=$has"
 $tok = Csrf $list.Body
@@ -199,6 +215,28 @@ Note '编辑忽略伪造库存' ($created.Status -eq 302 -and $changed.Status -e
 Note '空书名回填总册数及输入，清除旧提示' ($badEdit.Status -eq 400 -and
     $badEdit.Body.Contains('书名不能为空') -and $badEdit.Body.Contains('保留作者') -and
     $badEdit.Body -match '总册数[为：]\s*2\s*册' -and !$edited.Body.Contains('图书信息已更新')) "status=$($badEdit.Status)"
+$coverFields = @{bookId=$tempId; title=$editedTitle; author='修订作者'; csrfToken=$tok}
+$sampleBytes = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot '../docs/images/b/covers/sample.png'))
+$coverUrl = "$BASE/books/cover?bookId=$tempId"
+$uploaded = Submit-BookCover $admin $coverFields $sampleBytes
+$photo = $reader.GetAsync($coverUrl).GetAwaiter().GetResult()
+$jpeg = $photo.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+Note '封面上传并向读者返回 JPEG' ($uploaded -eq 302 -and [int]$photo.StatusCode -eq 200 -and
+    $photo.Content.Headers.ContentType.MediaType -eq 'image/jpeg' -and $jpeg[0] -eq 255 -and $jpeg[1] -eq 216) "bookId=$tempId"
+$photo.Dispose()
+$blocked = Submit-BookCover $reader $coverFields $sampleBytes
+$coverFields.csrfToken='invalid'
+$denied = Submit-BookCover $admin $coverFields $sampleBytes
+$coverFields.csrfToken=$tok
+Note '拦截读者上传和错误令牌' ($blocked -eq 403 -and $denied -eq 403) "status=$blocked/$denied"
+$fake = Submit-BookCover $admin $coverFields ([byte[]](1,2,3))
+$tooBig = Submit-BookCover $admin $coverFields ([byte[]]::new(2097153))
+$after = $reader.GetByteArrayAsync($coverUrl).GetAwaiter().GetResult()
+Note '拒绝伪图片和超限文件并保留原封面' ($fake -eq 400 -and $tooBig -eq 400 -and
+    [Convert]::ToBase64String($after) -ceq [Convert]::ToBase64String($jpeg)) "status=$fake/$tooBig"
+$withCover = Get-BookRow (Req $admin ("$BASE/admin/books?q=" + (Q $editedTitle))) $editedTitle
+Note '上传封面不改变库存' ($withCover.Contains('class="cover-link"') -and
+    (Test-BookStock $withCover $tempId 2 2)) "bookId=$tempId"
 $deleteUrl = "$BASE/admin/books/delete"
 $getDelete = Req $admin ("${deleteUrl}?bookId=$tempId")
 $noToken = Req $admin $deleteUrl POST @{bookId=$tempId}
@@ -212,6 +250,8 @@ foreach ($badId in '0','-1','abc','9223372036854775808') {
     Note "非法编号 $badId" ($invalid.Status -eq 400 -and $invalid.Body.Contains('图书编号')) "status=$($invalid.Status)"
 }
 $deleted = Req $admin $deleteUrl POST @{bookId=$tempId; csrfToken=$tok}
+$goneCover = Req $reader $coverUrl
+Note '书目删除后封面失效' ($goneCover.Status -eq 404) "status=$($goneCover.Status)"
 $gone = Req $admin ("$BASE/admin/books?q=" + (Q $editedTitle))
 $goneReader = Req $reader ("$BASE/books?q=" + (Q $editedTitle))
 $repeat = Req $admin $deleteUrl POST @{bookId=$tempId; csrfToken=$tok}

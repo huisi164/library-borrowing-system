@@ -11,6 +11,9 @@ import java.util.List;
 public interface BookDao {
     Book findById(long bookId);
 
+    /** 读者请求时在取图片的同一条 SQL 中限制上架状态。 */
+    byte[] findCover(long bookId, boolean activeOnly);
+
     boolean lockById(Connection conn, long bookId);
 
     int decrementAvailable(Connection conn, long bookId);
@@ -27,10 +30,10 @@ public interface BookDao {
     BookPage searchPage(String keyword, boolean activeOnly, long requestedPage, Long categoryId);
 
     /** 新增图书，初始可借数等于总册数，返回影响行数。 */
-    int insert(Book book);
+    int insert(Book book, byte[] coverJpeg);
 
-    /** 只更新书名、作者和分类，库存字段不受影响，返回影响行数。 */
-    int updateMeta(long bookId, String title, String author, Long categoryId);
+    /** 无新图且未勾选移除时保持原封面。库存字段不受影响。 */
+    int updateMeta(long bookId, String title, String author, Long categoryId, byte[] coverJpeg, boolean removeCover);
 
     /** 下架图书：is_active 置为 0，返回影响行数。 */
     int deactivate(long bookId);

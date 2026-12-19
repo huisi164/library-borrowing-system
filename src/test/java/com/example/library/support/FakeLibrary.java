@@ -44,6 +44,7 @@ public final class FakeLibrary {
         public int available;
         public boolean active;
         public Long categoryId;
+        public byte[] cover;
 
         BookState(long id, String title, String author, int total, int available) {
             this(id, title, author, total, available, true);
@@ -61,6 +62,7 @@ public final class FakeLibrary {
         BookState copy() {
             BookState copy = new BookState(id, title, author, total, available, active);
             copy.categoryId = categoryId;
+            copy.cover = cover;
             return copy;
         }
     }
@@ -262,7 +264,13 @@ public final class FakeLibrary {
             if (state == null) {
                 return null;
             }
-            return new Book(state.id, state.title, state.author, state.total, state.available, state.active, state.categoryId, null);
+            return new Book(state.id, state.title, state.author, state.total, state.available, state.active, state.categoryId, null, state.cover != null);
+        }
+
+        @Override
+        public byte[] findCover(long bookId, boolean activeOnly) {
+            BookState book = db.books.get(bookId);
+            return book == null || (activeOnly && !book.active) ? null : book.cover;
         }
 
         @Override
@@ -299,23 +307,24 @@ public final class FakeLibrary {
                         && !state.title.contains(keyword) && !state.author.contains(keyword)) {
                     continue;
                 }
-                result.add(new Book(state.id, state.title, state.author, state.total, state.available, state.active, state.categoryId, null));
+                result.add(new Book(state.id, state.title, state.author, state.total, state.available, state.active, state.categoryId, null, state.cover != null));
             }
             return result;
         }
 
         @Override
-        public int insert(Book book) {
+        public int insert(Book book, byte[] coverJpeg) {
             long id = db.nextBookId++;
             db.ops.add("insertBook:" + id);
             db.books.put(id, new BookState(id, book.getTitle(), book.getAuthor(),
                     book.getTotalCopies(), book.getTotalCopies()));
             db.books.get(id).categoryId = book.getCategoryId();
+            db.books.get(id).cover = coverJpeg;
             return 1;
         }
 
         @Override
-        public int updateMeta(long bookId, String title, String author, Long categoryId) {
+        public int updateMeta(long bookId, String title, String author, Long categoryId, byte[] coverJpeg, boolean removeCover) {
             db.ops.add("updateMeta:" + bookId);
             BookState state = db.books.get(bookId);
             if (state == null) {
@@ -324,6 +333,7 @@ public final class FakeLibrary {
             state.title = title;
             state.author = author;
             state.categoryId = categoryId;
+            if (removeCover || coverJpeg != null) state.cover = coverJpeg;
             return 1;
         }
 

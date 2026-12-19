@@ -1,0 +1,77 @@
+/* 仅管理员书目列表与 Excel 导入页使用。 */
+.excel-bar, .excel-tools, .excel-tools a, .step-links, .import-summary form, .import-page h2 {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+}
+.excel-bar { margin-top: 20px; }
+.excel-tools a { gap: 6px; font-size: 14px; color: var(--ink); text-decoration: none; padding: 9px 12px; border-radius: 22px; }
+.excel-tools a:hover, .excel-tools .excel-export, .sheet-link { background: var(--inset); }
+.excel-tools .icon { width: 17px; height: 17px; }
+.import-page { margin-top: 18px; }
+.import-page h2 { margin: 0; font: 600 18px/1.45 var(--sans); }
+.import-page h2 span {
+    display: grid; place-items: center; width: 28px; height: 28px;
+    border-radius: 50%; background: var(--inset); font: 600 15px/1 var(--figure);
+}
+.import-steps, .sheet-fields { display: grid; gap: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.import-steps, .import-summary { margin: 28px 0 32px; }
+.import-steps section, .import-summary { padding: 24px; background: var(--white); border: 1px solid var(--line); border-radius: 18px; }
+.import-steps section { display: flex; flex-direction: column; }
+.import-steps p, .import-summary p, .sheet-note, .sheet-fields dd { color: var(--secondary); font-size: 14px; line-height: 1.7; margin: 12px 0; }
+.step-links { gap: 18px; margin-top: auto; }
+.sheet-button, .sheet-link {
+    display: inline-block; padding: 10px 20px; border-radius: 26px; font: 600 14px/22px var(--sans); text-decoration: none;
+}
+.sheet-button { background: var(--ink); color: var(--white); }
+.sheet-button:hover { background: #383732; }
+.sheet-link:hover, .excel-tools .excel-export:hover { background: var(--line); }
+.import-page input[type=file] { width: 100%; display: block; font: 14px var(--sans); margin: 8px 0 18px; color: var(--secondary); }
+.import-page input::file-selector-button {
+    background: var(--white); border: 1px solid var(--line); padding: 8px 12px; border-radius: 9px;
+    color: var(--ink); font: inherit; margin-right: 10px; cursor: pointer;
+}
+.sheet-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; border-block: 1px solid var(--line); padding-block: 18px; }
+.sheet-fields dt { font-weight: 600; }
+.sheet-fields dd { margin: 5px 0 0; }
+.import-summary form { gap: 20px; }
+.import-page .form-error { margin-top: 24px; }
+.sheet-scroll { max-height: 58vh; overflow: auto; }
+.sheet-table { min-width: 680px; font-size: 14px; }
+.sheet-table th { position: sticky; top: 0; background: var(--paper); }
+.sheet-table th:first-child { width: 7%; }
+.sheet-table th:nth-child(2) { width: 25%; }
+.sheet-table th:nth-child(5) { width: 10%; }
+.sheet-table th:last-child { width: 25%; }
+.sheet-table tr :last-child { text-align: left; }
+.sheet-table .error-row { background: #fff0e9; }
+.sheet-table .error-row td:last-child, .import-summary .sheet-warning { color: #923619; }
+.sheet-table .add-row td:last-child { color: #21664b; }
+.sheet-table .skip-row { color: var(--secondary); }
+@media (max-width: 760px) {
+    .import-steps { grid-template-columns: 1fr; }
+    .import-steps section, .import-summary { padding: 18px; }
+    .sheet-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .excel-tools { gap: 5px; }
+    .excel-tools a { padding: 8px 6px; font-size: 13px; gap: 4px; }
+    .excel-bar { gap: 6px; }
+    .import-summary form { gap: 10px; }
+}
+@media (max-width: 760px) {
+    .sheet-scroll { max-height: none; overflow: visible; }
+    .sheet-table, .sheet-table tbody { display: block; min-width: 0; }
+    .sheet-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+    .sheet-table tr {
+        display: grid; gap: 4px 10px; grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: "title number" "author qty" "category category" "result result";
+        border-bottom: 1px solid var(--line); padding: 14px 10px;
+    }
+    .sheet-table tr td { border: 0; padding: 0; font-size: 13px; color: var(--secondary); }
+    .sheet-table td:first-child { grid-area: number; text-align: right; }
+    .sheet-table td:first-child::before { content: "第 "; }
+    .sheet-table td:first-child::after { content: " 行"; }
+    .sheet-table tr td:nth-child(2) { grid-area: title; font-size: 16px; font-weight: 600; color: var(--ink); }
+    .sheet-table td:nth-child(3) { grid-area: author; }
+    .sheet-table td:nth-child(4) { grid-area: category; }
+    .sheet-table td:nth-child(5) { grid-area: qty; text-align: right; max-width: 7em; }
+    .sheet-table td:nth-child(5):not(:empty)::after { content: " 册"; }
+    .sheet-table td:last-child { grid-area: result; font-weight: 600; }
+}

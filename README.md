@@ -12,6 +12,10 @@ Java Web 课程小组项目。A 负责部署、注册、登录权限与读者管
 
 [项目说明、E-R 图和借还时序](docs/project-report.md) · [本轮复验与答辩操作](docs/course-acceptance.md)
 
+**Excel 批量导入与导出**　管理员在图书管理中点“批量导入”，可下载模板和三条示例数据。上传检查后再确认写入。导出 Excel 包含当前条件下的所有页。[操作说明、限制和测试结果](docs/book-excel.md)。从已含封面的版本升级无需修改数据库。首次构建需联网下载 Apache POI。
+
+**封面版升级提示**　原七表库先检查 books.cover_jpeg 是否存在，缺少时按第 2 节执行 05。管理员可在新增和编辑图书时选择 JPG、PNG 图片。[示例图片](docs/images/b/covers/sample.png) · [封面功能及验收说明](docs/book.md#8-封面上传)
+
 ## 1. 准备环境
 
 A 在 Windows 上验证了 Microsoft OpenJDK 17.0.21.1、Tomcat 9.0.109、MySQL 8.4.11 和 Maven 3.9.9。项目使用 `javax.servlet`，请选 Tomcat 9。仅在本机开发使用演示数据。首次构建需要联网。设置 `JAVA_HOME`、`CATALINA_HOME`，将 JDK 和 MySQL 的 `bin` 加入 PATH，确认 8080、3306 端口可用。独立 Tomcat 实例请同时设置 `CATALINA_BASE`。
@@ -23,7 +27,7 @@ java -version
 .\mvnw.cmd -v
 ```
 
-两个命令都应显示 Java 17。项目使用 Java 17 的 record 和文本块。已安装 Maven 3.9 时也可直接使用 mvn。构建会将 WEB-INF 下的 web.xml、JSP、编译后的 classes 以及依赖放入 target/library.war。WEB-INF/lib 包含 JSTL 1.2、MySQL Connector/J 8.4.0 及其依赖 protobuf-java 3.25.1。Servlet API 4.0.1 由 Tomcat 9 提供，JUnit 5.11.4 只用于测试。
+两个命令都应显示 Java 17。项目使用 Java 17 的 record 和文本块。已安装 Maven 3.9 时也可直接使用 mvn。构建会将 WEB-INF 下的 web.xml、JSP、编译后的 classes 以及依赖放入 target/library.war。WEB-INF/lib 包含 JSTL 1.2、MySQL Connector/J 8.4.0 及其依赖 protobuf-java 3.25.1。Excel 读写采用 poi-ooxml 5.5.1，log4j-to-jul 将其日志交给容器。依赖由 Maven 打包，无需安装 Office。Servlet API 4.0.1 由 Tomcat 9 提供，JUnit 5.11.4 只用于测试。
 
 ## 2. 数据库准备
 
@@ -59,11 +63,21 @@ foreach ($db in 'library_db','library_demo_db') {
 
 ### 已有库升级
 
-先备份、停应用并确认库名。三表旧库先执行 03，已有归档表的四表库直接执行 04。两个脚本都以所选数据库为目标，示例以 library_demo_db 为例。七表库和全新安装跳过本节。
+先备份、停应用并确认库名。脚本以所选数据库为目标，下面以 library_demo_db 为例。**只执行适用于当前结构的步骤。** 先运行 SHOW TABLES 和 SHOW COLUMNS FROM books LIKE 'cover_jpeg' 确认当前版本。
+
+| 当前结构 | 执行顺序 |
+| --- | --- |
+| 三表旧库 | 03 → 04 → 05 |
+| 已有归档表的四表库 | 04 → 05 |
+| 原七表库，尚无 cover_jpeg | 只运行 05 |
+| 已有 cover_jpeg 的七表库或本版全新安装 | 跳过本节 |
+
+05 仅增加可空的 MEDIUMBLOB 列，无须重导演示数据，也无须额外的本地上传目录。应用沿用 books 表的读写权限。
 
 ```powershell
 mysql.exe --default-character-set=utf8mb4 -u root -p library_demo_db --execute="source sql/03_add_borrow_archive.sql"
 mysql.exe --default-character-set=utf8mb4 -u root -p library_demo_db --execute="source sql/04_course.sql"
+mysql.exe --default-character-set=utf8mb4 -u root -p library_demo_db --execute="source sql/05_book_cover.sql"
 ```
 
 04 仅执行一次，要求旧库沿用原脚本外键名、所有借阅人均为 READER。它按账号编号回填读者档案，旧书保留为未分类，历史和库存不重置。enrolled_at 为档案建档时间，旧用户按迁移时间记。MySQL DDL 会隐式提交，出错后先检查结构和备份，避免重复执行。

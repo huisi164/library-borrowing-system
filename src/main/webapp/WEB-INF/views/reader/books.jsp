@@ -10,6 +10,7 @@
     <link rel="preload" href="<c:url value='/assets/fonts/library-serif.woff2'/>" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<c:url value='/assets/css/style.css'/>">
     <link rel="stylesheet" href="<c:url value='/assets/css/course.css'/>">
+    <link rel="stylesheet" href="<c:url value='/assets/css/book-cover.css'/>">
     <script defer src="<c:url value='/assets/interface.js'/>"></script>
 </head>
 <body class="library">
@@ -62,7 +63,7 @@
                     <tbody>
                     <c:forEach var="book" items="${requestScope.books}">
                         <tr>
-                            <td><c:out value="${book.title}"/></td>
+                            <td><c:if test="${book.coverPresent}"><a class="cover-link" href="<c:url value='/books/cover'/>?bookId=${book.id}" target="_blank" rel="noopener" aria-label="查看《<c:out value='${book.title}'/>》封面（新窗口）"><img width="42" height="60" loading="lazy" src="<c:url value='/books/cover'/>?bookId=${book.id}" alt=""></a></c:if><c:out value="${book.title}"/></td>
                             <td><c:out value="${book.author}"/><c:if test="${not empty book.categoryName}"><small class="category-tag"><c:out value="${book.categoryName}"/></small></c:if></td>
                             <td><c:out value="${book.availableCopies}"/></td>
                             <td><c:out value="${book.totalCopies}"/></td>

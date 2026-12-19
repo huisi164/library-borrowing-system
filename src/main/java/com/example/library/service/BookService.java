@@ -5,6 +5,7 @@ import com.example.library.dao.impl.JdbcBookDao;
 import com.example.library.dto.BookForm;
 import com.example.library.dto.BookPage;
 import com.example.library.entity.Book;
+import com.example.library.entity.Role;
 import com.example.library.exception.BusinessException;
 import com.example.library.exception.DataAccessException;
 import com.example.library.exception.NotFoundException;
@@ -59,7 +60,7 @@ public final class BookService {
         return bookDao.searchPage(normalizeKeyword(keyword), false, parsePage(page), category(categoryId));
     }
 
-    private static Long category(String raw) {
+    static Long category(String raw) {
         return raw == null || raw.isEmpty() ? null : CatalogService.positive(raw, "分类编号");
     }
 
@@ -88,12 +89,16 @@ public final class BookService {
         return book;
     }
 
+    public byte[] cover(long id, Role role) {
+        return bookDao.findCover(id, role != Role.ADMIN);
+    }
+
     public void create(BookForm form) {
         String title = requiredText(form.getTitle(), "书名", MAX_TITLE_LENGTH, "title");
         String author = requiredText(form.getAuthor(), "作者", MAX_AUTHOR_LENGTH, "author");
         int totalCopies = parseTotalCopies(form.getTotalCopies());
         int inserted = bookDao.insert(new Book(0, title, author, totalCopies, totalCopies, true,
-                category(form.getCategoryId()), null));
+                category(form.getCategoryId()), null), BookCover.normalize(form.getCoverUpload()));
         if (inserted != 1) {
             throw new DataAccessException("新增图书失败");
         }
@@ -105,7 +110,11 @@ public final class BookService {
         String author = requiredText(form.getAuthor(), "作者", MAX_AUTHOR_LENGTH, "author");
         // 连接配置为 useAffectedRows=false：原值保存同样返回 1，返回 0 只可能是记录已不存在。
         Long categoryId = form.getCategoryId() == null ? original.getCategoryId() : category(form.getCategoryId());
-        if (bookDao.updateMeta(bookId, title, author, categoryId) != 1) {
+        if (form.isRemoveCover() && form.getCoverUpload() != null) {
+            throw new ValidationException("请在上传新封面和移除原封面中选择一项", "cover");
+        }
+        byte[] jpeg = BookCover.normalize(form.getCoverUpload());
+        if (bookDao.updateMeta(bookId, title, author, categoryId, jpeg, form.isRemoveCover()) != 1) {
             throw new NotFoundException(MSG_BOOK_NOT_FOUND);
         }
     }
@@ -161,7 +170,7 @@ public final class BookService {
         return false;
     }
 
-    private static String normalizeKeyword(String rawKeyword) {
+    static String normalizeKeyword(String rawKeyword) {
         // strip() 按 Unicode 空白处理，能去掉全角空格（U+3000），trim() 只处理码位 ≤ 0x20 的字符。
         String keyword = rawKeyword == null ? "" : rawKeyword.strip();
         if (keyword.length() > MAX_KEYWORD_LENGTH) {
@@ -170,7 +179,7 @@ public final class BookService {
         return keyword;
     }
 
-    private static String requiredText(String raw, String label, int maxLength, String field) {
+    static String requiredText(String raw, String label, int maxLength, String field) {
         String value = raw == null ? "" : raw.strip();
         if (value.isBlank()) {
             throw new ValidationException(label + "不能为空", field);
@@ -181,7 +190,7 @@ public final class BookService {
         return value;
     }
 
-    private static int parseTotalCopies(String raw) {
+    static int parseTotalCopies(String raw) {
         String value = raw == null ? "" : raw.strip();
         if (!value.matches("[0-9]+")) {
             throw new ValidationException("总册数必须是正整数", "totalCopies");

@@ -11,7 +11,9 @@
     <link rel="preload" href="<c:url value='/assets/fonts/library-serif.woff2'/>" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<c:url value='/assets/css/style.css'/>">
     <link rel="stylesheet" href="<c:url value='/assets/css/course.css'/>">
+    <link rel="stylesheet" href="<c:url value='/assets/css/book-cover.css'/>">
     <script defer src="<c:url value='/assets/interface.js'/>"></script>
+    <script defer src="<c:url value='/assets/book-cover.js'/>"></script>
 </head>
 <body class="library">
 <jsp:include page="/WEB-INF/views/common/header.jsp">
@@ -20,15 +22,40 @@
 <main class="editor">
     <a class="back" href="<c:url value='/admin/books'/>"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#back"/></svg>图书管理</a>
     <h1>${bookForm.edit ? '编辑图书' : '新增图书'}</h1>
-    <p class="voice">${bookForm.edit ? '修改书名、作者或分类，库存会随借还自动更新。' : '录入馆藏信息，新增图书将直接上架。'}</p>
+    <p class="voice">${bookForm.edit ? '可更换封面或修改书目信息，库存随借还自动更新。' : '录入馆藏信息，新增图书将直接上架。'}</p>
     <c:if test="${not empty requestScope.errorMessage}">
         <p class="form-error" role="alert"><c:out value="${requestScope.errorMessage}"/></p>
     </c:if>
-    <form class="entry book-entry" method="post" action="${formAction}">
+    <form class="entry book-entry" method="post" enctype="multipart/form-data" action="${formAction}">
         <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>">
         <c:if test="${bookForm.edit}">
             <input type="hidden" name="bookId" value="<c:out value='${bookForm.bookId}'/>">
         </c:if>
+        <section class="cover-editor" aria-label="图书封面">
+            <div class="cover-frame">
+                <svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#mark"/></svg>
+                <c:choose>
+                    <c:when test="${hasCover}">
+                        <img id="cover-preview" src="<c:url value='/books/cover'/>?bookId=${bookForm.bookId}" alt="当前封面">
+                    </c:when>
+                    <c:otherwise><img id="cover-preview" hidden alt="封面预览"></c:otherwise>
+                </c:choose>
+            </div>
+            <div class="cover-controls">
+                <strong>图书封面</strong> <span class="hint">选填</span>
+                <p class="hint" id="cover-hint">JPG 或 PNG，最大 2 MB。建议使用竖版图片。</p>
+                <div class="cover-actions">
+                    <input type="file" id="cover" name="cover" accept="image/jpeg,image/png" aria-describedby="cover-hint cover-state">
+                    <label for="cover">${hasCover ? '更换封面' : '选择图片'}</label>
+                    <button type="button" class="plain-link" id="cover-cancel" hidden>取消选择</button>
+                    <c:if test="${hasCover}">
+                        <input type="checkbox" id="remove-cover" name="removeCover" value="1">
+                        <label for="remove-cover">移除封面</label>
+                    </c:if>
+                </div>
+                <p class="hint" id="cover-state" role="status"></p>
+            </div>
+        </section>
         <label>书名
             <input type="text" name="title" maxlength="200" required
                    value="<c:out value='${bookForm.title}'/>">

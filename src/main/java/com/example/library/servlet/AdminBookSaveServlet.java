@@ -7,6 +7,10 @@ import com.example.library.exception.NotFoundException;
 import com.example.library.exception.ValidationException;
 import com.example.library.filter.CsrfFilter;
 import com.example.library.service.BookService;
+import com.example.library.service.BookCover;
+import com.example.library.entity.Book;
+import javax.servlet.annotation.MultipartConfig;
+import javax.servlet.http.Part;
 import com.example.library.service.CatalogService;
 import java.io.IOException;
 import javax.servlet.ServletException;
@@ -16,6 +20,7 @@ import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
 /** 新增（POST /admin/books/create）与更新（POST /admin/books/update）共用的提交入口。 */
+@MultipartConfig(maxFileSize = BookCover.MAX_BYTES, maxRequestSize = BookCover.MAX_BYTES + 65536)
 @WebServlet({"/admin/books/create", "/admin/books/update"})
 public final class AdminBookSaveServlet extends BaseServlet {
     private final CatalogService catalog = new CatalogService();
@@ -46,6 +51,17 @@ public final class AdminBookSaveServlet extends BaseServlet {
         }
 
         try {
+            String type = req.getContentType();
+            if (type != null && type.regionMatches(true, 0, "multipart/form-data", 0, 19)) {
+                Part cover = req.getPart("cover");
+                if (cover != null && (cover.getSize() > 0
+                        || (cover.getSubmittedFileName() != null && !cover.getSubmittedFileName().isEmpty()))) {
+                    try (var input = cover.getInputStream()) {
+                        form.setCoverUpload(input.readNBytes(BookCover.MAX_BYTES + 1));
+                    }
+                }
+            }
+            form.setRemoveCover(editing && "1".equals(req.getParameter("removeCover")));
             if (editing) {
                 service.update(bookId, form);
             } else {
@@ -63,7 +79,9 @@ public final class AdminBookSaveServlet extends BaseServlet {
             if (editing) {
                 // 编辑表单不提交总册数，校验失败时从数据库回填只读值，页面才不会被清空。
                 try {
-                    form.setTotalCopies(String.valueOf(service.requireBook(bookId).getTotalCopies()));
+                    Book original = service.requireBook(bookId);
+                    req.setAttribute("hasCover", original.isCoverPresent());
+                    form.setTotalCopies(String.valueOf(original.getTotalCopies()));
                 } catch (NotFoundException gone) {
                     res.sendError(HttpServletResponse.SC_NOT_FOUND, gone.getMessage());
                     return;
@@ -75,7 +93,8 @@ public final class AdminBookSaveServlet extends BaseServlet {
             }
             req.setAttribute("categories", catalog.categories());
             req.setAttribute("bookForm", form);
-            req.setAttribute("errorMessage", e.getMessage());
+            req.setAttribute("errorMessage", e.getMessage()
+                    + (form.getCoverUpload() == null ? "" : "。请重新选择封面后保存。"));
             render(req, res, "admin/book-form");
         } catch (NotFoundException e) {
             res.sendError(HttpServletResponse.SC_NOT_FOUND, e.getMessage());

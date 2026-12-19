@@ -10,6 +10,8 @@
     <link rel="preload" href="<c:url value='/assets/fonts/library-serif.woff2'/>" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<c:url value='/assets/css/style.css'/>">
     <link rel="stylesheet" href="<c:url value='/assets/css/course.css'/>">
+    <link rel="stylesheet" href="<c:url value='/assets/css/book-cover.css'/>">
+    <link rel="stylesheet" href="<c:url value='/assets/css/book-excel.css'/>">
     <script defer src="<c:url value='/assets/interface.js'/>"></script>
 </head>
 <body class="library">
@@ -39,7 +41,21 @@
         </c:if>
         <button class="go muted" aria-label="搜索" title="搜索" type="submit"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#arr"/></svg></button>
     </form>
-    <div class="list-heading"><span>${empty keyword and empty categoryId ? '全部图书' : '搜索结果'}</span><span>共 <b>${bookCount}</b> 种</span></div>
+    <c:url var="exportUrl" value="/admin/books/export">
+        <c:param name="q" value="${keyword}"/>
+        <c:param name="categoryId" value="${categoryId}"/>
+    </c:url>
+    <div class="list-heading excel-bar">
+        <span>${empty keyword and empty categoryId ? '全部图书' : '搜索结果'} · 共 <b>${bookCount}</b> 种</span>
+        <div class="excel-tools">
+            <a href="<c:url value='/admin/books/import'/>">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>批量导入
+            </a>
+            <a class="excel-export" href="<c:out value='${exportUrl}'/>" title="导出当前条件下所有页的图书">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>${empty keyword and empty categoryId ? '导出 Excel' : '导出筛选结果'}
+            </a>
+        </div>
+    </div>
     <c:choose>
         <c:when test="${empty requestScope.books}">
             <p class="empty">没有符合条件的图书。</p>
@@ -60,7 +76,7 @@
                     <tbody>
                     <c:forEach var="book" items="${requestScope.books}">
                         <tr>
-                            <td><c:out value="${book.title}"/></td>
+                            <td><c:if test="${book.coverPresent}"><a class="cover-link" href="<c:url value='/books/cover'/>?bookId=${book.id}" target="_blank" rel="noopener" aria-label="查看《<c:out value='${book.title}'/>》封面（新窗口）"><img width="42" height="60" loading="lazy" src="<c:url value='/books/cover'/>?bookId=${book.id}" alt=""></a></c:if><c:out value="${book.title}"/></td>
                             <td><c:out value="${book.author}"/><c:if test="${not empty book.categoryName}"><small class="category-tag"><c:out value="${book.categoryName}"/></small></c:if></td>
                             <td><c:out value="${book.totalCopies}"/></td>
                             <td><c:out value="${book.availableCopies}"/></td>

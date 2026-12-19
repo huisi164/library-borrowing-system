@@ -11,14 +11,19 @@ import java.util.List;
 /** 分类下拉框和管理列表共用同一份字典。 */
 public final class JdbcCategoryDao {
     public List<Category> all() {
-        try (Connection conn = DBUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement("SELECT id,name FROM categories ORDER BY id DESC");
-             ResultSet rows = ps.executeQuery()) {
+        try (Connection conn = DBUtil.getConnection()) {
+            return all(conn, false);
+        } catch (SQLException e) {
+            throw new DataAccessException("读取分类失败", e);
+        }
+    }
+
+    public List<Category> all(Connection conn, boolean lock) throws SQLException {
+        String sql = "SELECT id,name FROM categories ORDER BY id DESC" + (lock ? " FOR SHARE" : "");
+        try (PreparedStatement ps = conn.prepareStatement(sql); ResultSet rows = ps.executeQuery()) {
             List<Category> result = new ArrayList<>();
             while (rows.next()) result.add(new Category(rows.getLong(1), rows.getString(2)));
             return result;
-        } catch (SQLException e) {
-            throw new DataAccessException("读取分类失败", e);
         }
     }
 

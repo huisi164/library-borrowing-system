@@ -12,7 +12,7 @@
 | B | 馆藏维护、检索、库存 DAO 和页面导航 | [#8 分页](https://github.com/huisi164/library-borrowing-system/pull/8)，[图书说明](book.md) |
 | C | 借阅、归还、列表查询、事务和并发验证 | [#7 借还](https://github.com/huisi164/library-borrowing-system/pull/7)，[借还说明](borrow.md) |
 
-以上为原任务分工。本轮整合涉及三个模块，实际贡献、个人修改和测试情况由成员分别核对。
+以上为原任务分工。[图书封面上传](book.md#8-封面上传)由图书管理模块提供。该功能使用 Servlet 文件上传和 Java ImageIO，相关改动与测试需纳入 AI 使用声明。本轮整合涉及三个模块，实际贡献、个人修改和测试情况由成员分别核对。
 
 读者只能查看自己的借阅记录和借阅中的催还留言，不能访问管理入口。柜台管理员办理归还，修改应还日时不得早于借出日。管理员需要知道累计借出次数、参与借阅人数、已还、在借和逾期数量，以便安排催还。已归档借阅仍计入统计，避免清理业务列表后历史数据丢失。
 
@@ -70,6 +70,7 @@ erDiagram
         bigint category_id FK
         varchar title
         varchar author
+        mediumblob cover_jpeg
         int total_copies
         int available_copies
         boolean is_active
@@ -91,7 +92,7 @@ erDiagram
 | users | id 主键，username 唯一，password_hash 存 PBKDF2 哈希，role 仅允许 ADMIN 或 READER |
 | readers | user_id 既是主键也是用户外键，enrolled_at 记录档案创建时间。删除账号级联删除无历史的档案 |
 | categories | id 主键，name 唯一，最多 40 个字符。仍有图书时外键禁止删除 |
-| books | id 主键，category_id 可空。书名、作者上限为 200、100。总册数为正，可借数不超过总册数 |
+| books | id 主键，category_id 可空。书名、作者上限为 200、100。cover_jpeg 保存可选的压缩封面。总册数为正，可借数不超过总册数 |
 | borrow_records | id 主键，user_id 指向 readers，book_id 指向 books，应还日为 DATE，归还时间可空，reminder 记录可撤销的催还留言 |
 | borrow_record_archive | record_id 保留原记录编号，外键与业务表相同。保存借出、应还、归还和删除时间 |
 | loan_reports | 名称唯一，开始日不晚于结束日。存储时间区间，按借出时间动态匹配，无需关联固定记录编号 |
@@ -157,6 +158,10 @@ sequenceDiagram
 系统在查找图书和我的借阅页按会话编号查询本人逾期总数，在管理端查询全馆逾期总数。借阅状态满足“尚未归还且应还日期早于上海当天”时显示提醒，点击进入已逾期分页列表。管理员可以添加、编辑和撤销留言。撤销只清除文字，逾期提示由事实决定。归还或重新保存应还日会清除旧留言。
 
 统计页从当前借阅和已归档记录中取数，使用 UNION ALL 汇总每次借阅。每次正常归档将一行从业务表转移到归档表，查询不会重复计算。借阅读者数按 user_id 去重。累计借阅等于已还加在借，逾期属于在借。区间按借出日选取，包含结束日全天。即使之后才还书，当前状态也会随之更新。报表的新增、改名、调整区间和删除只影响查询配置。
+
+### Excel 批量入库与导出
+
+管理员可以从图书管理下载带分类选项的模板。Apache POI 读取上传的单元格，业务层用现有书目规则检查字段，按书名和作者去重。浏览器展示行号、待新增、重复和错误明细。预览阶段只查询，确认时从 Session 提取一次性批次，复核分类和馆藏，在一个 JDBC 事务中批量写入。导出共用列表筛选条件，逐行写入所有页的书目和当前库存。[设计及验收记录](book-excel.md)列出边界与复现步骤。该扩展的 AI 辅助范围包括设计、实现、测试与文档，请按本人实际参与情况申报。
 
 ## 五、验收与提交
 

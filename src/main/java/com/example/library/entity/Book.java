@@ -9,6 +9,9 @@ public final class Book {
     private final boolean active;
     private final Long categoryId;
     private final String categoryName;
+    private final boolean coverPresent;
+
+    public boolean isCoverPresent() { return coverPresent; }
 
     public Long getCategoryId() { return categoryId; }
     public String getCategoryName() { return categoryName; }
@@ -24,6 +27,12 @@ public final class Book {
 
     public Book(long id, String title, String author, int totalCopies, int availableCopies,
                 boolean active, Long categoryId, String categoryName) {
+        this(id, title, author, totalCopies, availableCopies, active, categoryId, categoryName, false);
+    }
+
+    public Book(long id, String title, String author, int totalCopies, int availableCopies,
+                boolean active, Long categoryId, String categoryName, boolean coverPresent) {
+        this.coverPresent = coverPresent;
         this.categoryId = categoryId;
         this.categoryName = categoryName;
         this.id = id;

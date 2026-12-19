@@ -42,7 +42,8 @@ public final class MessageService {
     public void apply(long actor, boolean admin, String action, String[] values, String body) {
         if (values == null || values.length == 0 || values.length > 100)
             throw new BusinessException("请选择 1 至 100 位读者或消息");
-        Set<Long> ids = new LinkedHashSet<>();
+        // 多个请求选择相同消息时按固定顺序锁行。
+        Set<Long> ids = new TreeSet<>();
         for (String raw : values) ids.add(CatalogService.positive(raw, "编号"));
         DeskDao.transact(db -> {
             for (long id : ids) {
@@ -53,16 +54,29 @@ public final class MessageService {
                         if (db.update("INSERT INTO messages(recipient,sender,body) SELECT user_id,?,? FROM readers WHERE user_id=?",
                                 actor, body.strip(), id) != 1) throw new BusinessException("读者不存在，请刷新后重试");
                     }
-                    case "read" -> db.update("UPDATE messages SET read_at=COALESCE(read_at,NOW()) WHERE id=? AND recipient=?", id,actor);
-                    case "hide" -> db.update("UPDATE messages SET hidden=1 WHERE id=? AND recipient=?",id,actor);
+                    case "read" -> {
+                        // 已读消息可以重复勾选。先锁定可见行，避免依赖驱动对无变化更新的计数。
+                        requireMessage(db.number("SELECT 1 FROM messages WHERE id=? AND recipient=? "
+                                + "AND hidden=0 FOR UPDATE", id, actor));
+                        db.update("UPDATE messages SET read_at=COALESCE(read_at,NOW()) WHERE id=? AND recipient=?",
+                                id, actor);
+                    }
+                    case "hide" -> requireMessage(db.update(
+                            "UPDATE messages SET hidden=1 WHERE id=? AND recipient=? AND hidden=0", id, actor));
                     case "recall" -> {
                         if (!admin) throw new BusinessException("没有撤回权限");
-                        db.update("DELETE FROM messages WHERE id=? AND sender=?",id,actor);
+                        requireMessage(db.update("DELETE FROM messages WHERE id=? AND sender=?", id, actor));
                     }
                     default -> throw new BusinessException("请选择有效操作");
                 }
             }
             return null;
         });
+    }
+
+    private static void requireMessage(long matched) {
+        if (matched != 1) {
+            throw new BusinessException("所选消息已失效或不可操作，本次未做更改，请刷新后重试。");
+        }
     }
 }

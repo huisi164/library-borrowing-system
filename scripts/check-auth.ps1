@@ -87,7 +87,7 @@ function Start-TestLogin($name,$password,$path) {
 }
 function Get-RowCount($response) { return [regex]::Matches($response.Content,'data-reader-id=').Count }
 function Get-ReaderId($response,$name) {
-    $pattern='(?s)<tr data-reader-id="(\d+)">\s*<td>\d+</td>\s*<td class="reader-name">'+[regex]::Escape($name)+'</td>'
+    $pattern='(?s)<tr data-reader-id="(\d+)">\s*<td>[^<]*<input [^>]+>\s*\1</td>\s*<td class="reader-name"><span class="account-name">'+[regex]::Escape($name)+'</span>'
     $idMatch=[regex]::Match($response.Content,$pattern)
     if(!$idMatch.Success){throw "缺少目标读者 $name"}
     return $idMatch.Groups[1].Value

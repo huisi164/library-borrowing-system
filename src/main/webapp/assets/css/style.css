@@ -1,4 +1,5 @@
 @charset "UTF-8";
+@import url("account.css");
 @font-face {
     font-family: Library Song;
     src: url("../fonts/library-serif.woff2") format("woff2");

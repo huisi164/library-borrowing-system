@@ -16,6 +16,10 @@
                     <a href="<c:url value='/loans'/>" class="${param.section eq 'loans' ? 'current' : ''}" aria-current="${param.section eq 'loans' ? 'page' : 'false'}" title="我的借阅"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#loans"/></svg><span>我的借阅</span></a>
                 </c:otherwise>
             </c:choose>
+            <a href="<c:url value='/messages'/>" class="${param.section eq 'messages' ? 'current' : ''}" aria-label="消息，${empty unread ? 0 : unread} 条未读">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></svg>
+                <span>消息</span><c:if test="${unread gt 0}"><b class="msg-count">${unread}</b></c:if>
+            </a>
         </nav>
         <div class="account">
             <span class="user-name"><c:out value="${sessionScope.currentUser.username}"/></span>

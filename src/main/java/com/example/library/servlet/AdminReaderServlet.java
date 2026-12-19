@@ -24,6 +24,7 @@ public final class AdminReaderServlet extends BaseServlet {
                 case "/admin/users" -> {
                     ReaderService.Page page = readers.search(req.getParameter("q"), req.getParameter("page"));
                     req.setAttribute("readers", page.items());
+                    req.setAttribute("profiles",new com.example.library.service.ReaderDesk().profiles(page.items()));
                     req.setAttribute("keyword", page.keyword());
                     req.setAttribute("total", page.total());
                     req.setAttribute("number", page.number());

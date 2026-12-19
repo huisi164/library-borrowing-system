@@ -41,11 +41,15 @@ public final class AuthFilter extends HttpFilter {
             res.sendRedirect(req.getContextPath() + "/login" + suffix);
             return;
         }
-        boolean readerPath = path.equals("/books") || path.equals("/loans") || path.equals("/loans/borrow");
+        boolean readerPath = path.equals("/books") || path.equals("/loans") || path.startsWith("/loans/");
         if ((readerPath && user.getRole() != Role.READER)
                 || ((path.equals("/admin") || path.startsWith("/admin/")) && user.getRole() != Role.ADMIN)) {
             res.sendError(403);
             return;
+        }
+        if (user.getRole() == Role.READER && "GET".equals(req.getMethod())
+                && (path.equals("/loans") || path.equals("/messages") || path.equals("/books"))) {
+            com.example.library.service.CreditService.refresh(user.getId());
         }
         // B、C 注册同名 Servlet 后，容器会直接匹配它们，交接页自动退出。
         if ("GET".equals(req.getMethod()) && req.getHttpServletMapping().getMappingMatch() == MappingMatch.DEFAULT

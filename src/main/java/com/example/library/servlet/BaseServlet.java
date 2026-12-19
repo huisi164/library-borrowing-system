@@ -10,6 +10,10 @@ import javax.servlet.http.HttpSession;
 public abstract class BaseServlet extends HttpServlet {
     protected void render(HttpServletRequest request, HttpServletResponse response, String view)
             throws ServletException, IOException {
+        var user = ServletSupport.currentUser(request);
+        if (user != null) {
+            request.setAttribute("unread",new com.example.library.service.MessageService().unread(user.getId()));
+        }
         request.getRequestDispatcher("/WEB-INF/views/" + view + ".jsp").forward(request, response);
     }
 

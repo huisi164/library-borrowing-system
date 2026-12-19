@@ -22,6 +22,7 @@
         <a class="add" href="<c:url value='/books'/>" aria-label="去借书"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#books"/></svg><span>去借书</span></a>
     </div>
     <p class="voice"><span aria-hidden="true" class="ribbon"></span>每本书可借 14 天，逾期后仍可到柜台归还。</p>
+    <jsp:include page="../common/reader-account.jsp"/>
     <c:if test="${overdueCount gt 0}">
         <aside class="due-alert" role="status">
             <span>逾期提醒 · ${overdueCount} 本书已逾期，请尽快到柜台归还。</span>

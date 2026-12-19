@@ -1,5 +1,7 @@
 # 图书借阅管理系统
 
+**A 组交付 · 联调基准**　先看 [H01 共同开发与迁移](docs/handoffs/H01.md) 和 [H03 账号与消息接口](docs/handoffs/H03.md)。本分支已接入消息中心、读者借阅码及信誉管理。当前借还入口仍为上一版，待 C 完成核码取还、续借与定时检查，B 完成书目信息、门槛和状态显示后再部署正式环境。
+
 Java Web 课程小组项目。A 负责部署、注册、登录权限与读者管理，B 负责图书管理与检索，C 负责借还和事务。
 
 本地整合版使用 JSP、EL、JSTL、Servlet 和 JDBC。读者可注册、检索、借阅并接收站内逾期提醒。管理员可维护读者、图书、分类、借还记录和分时段统计报表。注册入口为 /register，管理员首页为 /admin/books，读者首页为 /books。
@@ -12,7 +14,7 @@ Java Web 课程小组项目。A 负责部署、注册、登录权限与读者管
 
 [项目说明、E-R 图和借还时序](docs/project-report.md) · [本轮复验与答辩操作](docs/course-acceptance.md)
 
-**Excel 批量导入与导出**　管理员在图书管理中点“批量导入”，可下载模板和三条示例数据。上传检查后再确认写入。导出 Excel 包含当前条件下的所有页。[操作说明、限制和测试结果](docs/book-excel.md)。从已含封面的版本升级无需修改数据库。首次构建需联网下载 Apache POI。
+**Excel 批量导入与导出**　管理员在图书管理中点“批量导入”，可下载模板和三条示例数据。上传检查后再确认写入。导出 Excel 包含当前条件下的所有页。[操作说明、限制和测试结果](docs/book-excel.md)。从已含封面的七表版本升级需执行 06。首次构建需联网下载 Apache POI。
 
 **封面版升级提示**　原七表库先检查 books.cover_jpeg 是否存在，缺少时按第 2 节执行 05。管理员可在新增和编辑图书时选择 JPG、PNG 图片。[示例图片](docs/images/b/covers/sample.png) · [封面功能及验收说明](docs/book.md#8-封面上传)
 
@@ -35,7 +37,7 @@ java -version
 
 ### 一键重建独立演示库
 
-**会删除 library_demo_db 的七张项目表及其数据。只在允许清空的演示实例执行。** 从项目根目录运行，脚本创建演示库，清理旧表，按顺序调用建表和初始化脚本。不操作 library_db。单库演示时后续授权和 JDBC URL 均选择 library_demo_db。
+**会删除 library_demo_db 的九张项目表及其数据。只在允许清空的演示实例执行。** 从项目根目录运行，脚本创建演示库，清理旧表，按顺序调用建表和初始化脚本。不操作 library_db。单库演示时后续授权和 JDBC URL 均选择 library_demo_db。
 
 ```powershell
 mysql.exe --default-character-set=utf8mb4 -u root -p --execute="source sql/rebuild-demo.sql"
@@ -67,10 +69,13 @@ foreach ($db in 'library_db','library_demo_db') {
 
 | 当前结构 | 执行顺序 |
 | --- | --- |
-| 三表旧库 | 03 → 04 → 05 |
-| 已有归档表的四表库 | 04 → 05 |
-| 原七表库，尚无 cover_jpeg | 只运行 05 |
-| 已有 cover_jpeg 的七表库或本版全新安装 | 跳过本节 |
+| 三表旧库 | 03 → 04 → 05 → 06 |
+| 已有归档表的四表库 | 04 → 05 → 06 |
+| 原七表库，尚无 cover_jpeg | 05 → 06 |
+| 已有 cover_jpeg 的七表库 | 只运行 06 |
+| 已应用 06 或本版全新安装 | 跳过本节 |
+
+06 增加读者信誉与借阅码、书目和借阅扩展字段、待取表与站内信表。先检查 readers.credit、books.isbn、borrow_records.credit_settled、messages 和 pickup_holds，部分存在时停止并对照备份。请勿重复执行。旧试验版 05_counter.sql 不能和本版叠加。
 
 05 仅增加可空的 MEDIUMBLOB 列，无须重导演示数据，也无须额外的本地上传目录。应用沿用 books 表的读写权限。
 
@@ -78,6 +83,7 @@ foreach ($db in 'library_db','library_demo_db') {
 mysql.exe --default-character-set=utf8mb4 -u root -p library_demo_db --execute="source sql/03_add_borrow_archive.sql"
 mysql.exe --default-character-set=utf8mb4 -u root -p library_demo_db --execute="source sql/04_course.sql"
 mysql.exe --default-character-set=utf8mb4 -u root -p library_demo_db --execute="source sql/05_book_cover.sql"
+mysql.exe --default-character-set=utf8mb4 -u root -p library_demo_db --execute="source sql/06_counter.sql"
 ```
 
 04 仅执行一次，要求旧库沿用原脚本外键名、所有借阅人均为 READER。它按账号编号回填读者档案，旧书保留为未分类，历史和库存不重置。enrolled_at 为档案建档时间，旧用户按迁移时间记。MySQL DDL 会隐式提交，出错后先检查结构和备份，避免重复执行。
@@ -96,6 +102,8 @@ CREATE USER 'library_app'@'127.0.0.1' IDENTIFIED BY 'REPLACE_WITH_LOCAL_PASSWORD
 ```sql
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.users TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.readers TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.messages TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.pickup_holds TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.categories TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.loan_reports TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.books TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
@@ -103,6 +111,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON library_db.borrow_records TO 'library_ap
 GRANT SELECT, INSERT ON library_db.borrow_record_archive TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.users TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.readers TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.messages TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.pickup_holds TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.categories TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.loan_reports TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON library_demo_db.books TO 'library_app'@'localhost', 'library_app'@'127.0.0.1';
@@ -120,7 +130,7 @@ foreach ($db in 'library_db','library_demo_db') {
 
 预期新库有 7 张表，三体、活着、平凡的世界分别可借 1、2、2 册，reader1 有 1 条在借记录。网站演示账号为 `admin / admin123`、`reader1 / reader123`、`reader2 / reader123`。数据库只存 PBKDF2 哈希。请勿在其他系统复用演示密码。
 
-`library_db` 用于日常开发。`library_demo_db` 留给并发测试。**sql/99_reset_demo.sql 会删除演示库七张表**，仅当演示数据可丢弃且需要重测时由管理员执行，之后只对演示库重导 01、02。
+`library_db` 用于日常开发。`library_demo_db` 留给并发测试。**sql/99_reset_demo.sql 会删除演示库九张表**，仅当演示数据可丢弃且需要重测时由管理员执行，之后只对演示库重导 01、02。
 
 ## 3. 配置 Tomcat 并打包
 

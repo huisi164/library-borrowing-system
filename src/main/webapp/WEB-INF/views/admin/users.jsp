@@ -20,7 +20,7 @@
         <h1>读者管理</h1>
         <a href="<c:url value='/admin/users/new'/>" class="add" title="新增读者" aria-label="新增读者"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#plus"/></svg><span>新增读者</span></a>
     </div>
-    <p class="voice"><span aria-hidden="true" class="ribbon"></span>仅可删除没有借阅记录的读者。</p>
+    <p class="voice"><span aria-hidden="true" class="ribbon"></span>勾选编号后可群发消息。展开读者姓名下方的信誉分可调整分数或管理借阅码。</p>
     <form class="search-form" method="get" action="<c:url value='/admin/users'/>">
         <svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#search"/></svg>
         <input type="search" name="q" maxlength="100" aria-label="按用户名搜索" value="<c:out value='${keyword}'/>" placeholder="按用户名搜索">
@@ -29,6 +29,14 @@
         </c:if>
         <button class="go muted" aria-label="搜索" title="搜索" type="submit"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#arr"/></svg></button>
     </form>
+    <details class="desk-box">
+        <summary>群发站内消息</summary>
+        <form id="compose" method="post" action="<c:url value='/messages'/>" class="desk-form">
+            <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
+            <textarea name="body" maxlength="800" required rows="3" placeholder="勾选下方本页的收件人，输入要发送的消息" aria-label="消息内容"></textarea>
+            <button name="action" value="send">发送给所选读者</button>
+        </form>
+    </details>
     <div class="list-heading"><span>${empty keyword ? '全部读者' : '搜索结果'}</span><span>共 ${total} 位读者 · 第 ${number} / ${pages} 页</span></div>
     <c:choose>
         <c:when test="${empty readers}"><p class="empty">没有找到读者，请更换搜索词或新增读者。</p></c:when>
@@ -38,8 +46,30 @@
                 <tbody>
                 <c:forEach items="${readers}" var="reader">
                     <tr data-reader-id="${reader.id}">
-                        <td>${reader.id}</td>
-                        <td class="reader-name"><c:out value="${reader.username}"/></td>
+                        <td><input type="checkbox" form="compose" name="ids" value="${reader.id}" aria-label="选择读者 ${reader.id}"> ${reader.id}</td>
+                        <td class="reader-name"><span class="account-name"><c:out value="${reader.username}"/></span>
+                            <c:set var="p" value="${profiles[reader.id]}"/>
+                            <details class="profile-edit">
+                                <summary>信誉 ${p.credit} 分 · ${empty p.loan_code ? '未申请借阅码' : '查看借阅码'}</summary>
+                                <form class="desk-form" action="<c:url value='/admin/account'/>" method="post">
+                                    <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
+                                    <input type="hidden" name="userId" value="${reader.id}">
+                                    <select name="credit" aria-label="信誉分">
+                                        <c:forEach var="i" begin="1" end="5"><option value="${i}" ${i eq p.credit ? 'selected' : ''}>${i} 分</option></c:forEach>
+                                    </select>
+                                    <button name="action" value="credit">保存</button>
+                                </form>
+                                <c:if test="${not empty p.loan_code}">
+                                    <code class="desk-code"><c:out value="${p.loan_code}"/></code>
+                                    <form class="desk-form" action="<c:url value='/admin/account'/>" method="post" onsubmit="return confirm('确认注销？读者需要重新申请，原有借阅保留。')">
+                                        <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
+                                        <input type="hidden" name="userId" value="${reader.id}">
+                                        <input type="hidden" name="code" value="${p.loan_code}">
+                                        <button class="quiet" name="action" value="revoke">删除借阅码</button>
+                                    </form>
+                                </c:if>
+                            </details>
+                        </td>
                         <td>
                             <a href="<c:url value='/admin/users/edit'/>?userId=${reader.id}">编辑</a>
                             <form action="<c:url value='/admin/users/delete'/>" method="post"

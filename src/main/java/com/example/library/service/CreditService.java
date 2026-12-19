@@ -11,8 +11,10 @@ public final class CreditService {
 
     private static void penalize(DeskDao db, long uid, long id) throws SQLException {
         if (db.update("UPDATE borrow_records SET penalized=1 WHERE id=? AND user_id=? AND penalized=0",id,uid)==1) {
+            long score = db.number("SELECT credit FROM readers WHERE user_id=? FOR UPDATE", uid);
             db.update("UPDATE readers SET credit=GREATEST(1,credit-1),streak=0 WHERE user_id=?",uid);
-            MessageService.notify(db,uid,"借阅记录 #"+id+" 逾期超过 3 天，按规则扣 1 分（最低 1 分）。","penalty:"+id);
+            String change = score == 1 ? "信誉分已为最低 1 分，不再扣分。" : "信誉分扣 1 分，现为 " + (score - 1) + " 分。";
+            MessageService.notify(db,uid,"借阅记录 #"+id+" 逾期超过 3 天，"+change,"penalty:"+id);
         }
     }
 

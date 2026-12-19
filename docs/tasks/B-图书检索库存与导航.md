@@ -1,10 +1,12 @@
 # B 组员任务书｜图书资料、检索、库存接口与公共导航
 
-你负责让管理员维护书目，让读者看懂一本书能不能借、自己是否已经借过。你还要先交出真实库存接口，C 才能完成借还。**第一件事是回复 H00，说明封面分支与数据库脚本的差异。**
+**当前进度（2026-12-20）**　组长已统一确认 H00。A 已发布 [H01 基准与分支](https://github.com/huisi164/library-borrowing-system/blob/integration/counter-v2/docs/handoffs/H01.md) 和 [H03 账号接口](https://github.com/huisi164/library-borrowing-system/blob/integration/counter-v2/docs/handoffs/H03.md)，B、C 可并行开工。从 `integration/counter-v2` 拉取代码，不要从本文件所在的文档分支开发。接手前查看 [H00 最新索引](https://github.com/huisi164/library-borrowing-system/blob/docs/counter-team/docs/handoffs/H00.md)。如有新交接，以最新记录为准。
+
+你负责让管理员维护书目，让读者看懂一本书能不能借、自己是否已经借过。你还要先交出真实库存接口，C 才能完成借还。**先核对 H01 和 H03，再按最新分工接手。**
 
 ## 先给本人讲明白，再动手
 
-把这份任务书交给本人使用的 AI。先用通俗中文说明“我负责什么、哪些能马上做、哪里要等谁、怎么证明做完”。先读 GitHub 上的最新交接，再对照当前分支、工作区和测试记录，从第一项未完成的工作开始。每一步讲清文件位置、目的、操作和成功标志。每完成一项汇报一次。**目前是分工确认阶段，先核对与交接。收到开工指令后再修改功能代码。**
+把这份任务书交给本人使用的 AI。先用通俗中文说明“我负责什么、哪些能马上做、哪里要等谁、怎么证明做完”。先读 GitHub 上的最新交接，再对照当前分支、工作区和测试记录，从第一项未完成的工作开始。每一步讲清文件位置、目的、操作和成功标志。每完成一项汇报一次。H00 已由组长统一确认。先完成当前交接的技术回执，再推进本人可独立完成的工作。
 
 - 仓库为 [huisi164/library-borrowing-system](https://github.com/huisi164/library-borrowing-system)。[首份交接 H00](https://github.com/huisi164/library-borrowing-system/blob/docs/counter-team/docs/handoffs/H00.md) 记录当前进度和后续交接入口。先看它的最近一次更新，再看涉及自己的交接文件和 PR 最新提交。
 - 当前共同参考版为 `integration/abc-preview` 的 `6247844`。文档分支 `docs/counter-team` 仅用于分工和交接索引。实际开发基准以 A 在 H01 公布的分支和完整提交号为准。不要直接从旧 `main` 开始，也不要把另一台电脑的未提交文件当作已交付。

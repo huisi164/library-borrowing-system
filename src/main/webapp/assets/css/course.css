@@ -1,0 +1,43 @@
+/* 图书分类、站内催还与区间统计，仅由对应视图引用。 */
+.catalog-actions, .due-alert, .manage-form {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+.category-choice, .manage-form input, .reminder textarea {
+    font: inherit;
+    color: var(--ink);
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px;
+    max-width: 100%;
+}
+.search-form .category-choice { max-width: 32%; background: var(--inset); border: none; font-size: 14px; }
+.book-entry .category-choice { display: block; width: 100%; margin-top: 8px; }
+.category-tag, .reader-message { display: block; margin-top: 4px; font: 400 13px/1.6 var(--sans); color: var(--secondary); }
+.due-alert { margin-top: 20px; padding: 10px 16px; background: var(--inset); border-left: 3px solid var(--clay); justify-content: space-between; }
+.reminder, .manage-row summary { font: 400 14px/1.6 var(--sans); }
+.reminder summary, .manage-row summary { cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.reminder textarea { width: 100%; margin-top: 8px; resize: vertical; }
+.loans-table .reminder .link-button { padding: 5px 8px; }
+.manage-form { margin: 24px 0; align-items: end; }
+.manage-form label { display: grid; gap: 6px; font-size: 14px; min-width: 0; }
+.manage-form label:first-of-type { flex: 1 1 190px; }
+.manage-save { border-radius: 24px; padding: 11px 20px; background: var(--ink); color: var(--white); }
+.manage-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline; gap: 10px; border-top: 1px solid var(--line); padding: 20px 0; overflow-wrap: anywhere; }
+.manage-row details[open] { grid-column: 1/-1; }
+.manage-row .plain-link { margin-left: 12px; }
+.manage-row p { margin-top: 6px; color: var(--secondary); font-size: 14px; }
+.report-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px,1fr)); gap: 16px; padding: 20px; background: var(--inset); border-radius: 16px; margin: 24px 0; }
+.report-counts dt { font-size: 14px; color: var(--secondary); }
+.report-counts dd { font: 400 32px/1.4 var(--figure); margin: 0; }
+@media(max-width: 520px) {
+    .manage-form label { flex: 1 1 100%; }
+    .manage-form label:first-of-type { flex-basis: 100%; }
+    .catalog .search-form > .icon { display: none; }
+    .catalog .search-form { padding-left: 12px; }
+    .catalog .category-choice { padding: 8px 4px; }
+    .due-alert { gap: 2px; }
+}

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="mark" viewBox="0 0 24 24"><path d="M12 6C9.8 3.8 6.1 3 2 3.6v15c3.4-.5 7 .1 10 2.2 3-2.1 6.6-2.7 10-2.2v-15C18 3 14.3 3.8 12 6Zm0 0v14.5M5 7q2.1 0 4 1m-4 2q2.1 0 4 1m6.5-3.1q1.5-.8 3.5-.9"/></symbol>
+  <symbol id="books" viewBox="0 0 24 24"><path d="M3 4h4v16H3zM10 4h3v16h-3zM15.5 5l3.2-.8 3.1 15.1-3.2.7zM3 8h4m3 8h3"/></symbol>
+  <symbol id="loans" viewBox="0 0 24 24"><path d="M6 4H4v17h16V4h-2M8 3h8v4H8zM8 12h8m-8 4h5"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><path d="M15.5 20v-1.5a5.5 5.5 0 0 0-5.5-5.5H8a5.5 5.5 0 0 0-5.5 5.5V20M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 1 0 0 7ZM16 4a3.5 3.5 0 0 1 0 6.5m1 3a5.5 5.5 0 0 1 4.5 5.4V20"/></symbol>
+  <symbol id="out" viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h12m-4-4 4 4-4 4"/></symbol>
+  <symbol id="user" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 21c0-3.4 3.1-6 7.5-6s7.5 2.6 7.5 6"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M1.5 12c2.7-5 6.3-7.5 10.5-7.5S19.8 7 22.5 12c-2.7 5-6.3 7.5-10.5 7.5S4.2 17 1.5 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM3 3l18 18"/></symbol>
+  <symbol id="show" viewBox="0 0 24 24"><path d="M1.5 12c2.7-5 6.3-7.5 10.5-7.5S19.8 7 22.5 12c-2.7 5-6.3 7.5-10.5 7.5S4.2 17 1.5 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><path d="M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM16 16l5 5"/></symbol>
+  <symbol id="arr" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m6-6-6 6 6 6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12m0-12L6 18"/></symbol>
+</svg>

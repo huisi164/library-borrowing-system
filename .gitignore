@@ -6,6 +6,7 @@ target/
 .settings/
 .vscode/
 *.log
+!docs/evidence/**/*.log
 .env
 setenv.bat
 setenv.sh

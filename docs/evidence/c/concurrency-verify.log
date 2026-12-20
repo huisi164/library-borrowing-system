@@ -1,0 +1,142 @@
+﻿[INFO] Scanning for projects...
+[INFO] 
+[INFO] --------------------< com.example.library:library >---------------------
+[INFO] Building library 1.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ war ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ library ---
+[INFO] skip non existing resourceDirectory D:\workbuddy\spaces\2026_12_14_20-16-23\library-borrowing-system\src\main\resources
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ library ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ library ---
+[INFO] skip non existing resourceDirectory D:\workbuddy\spaces\2026_12_14_20-16-23\library-borrowing-system\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ library ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- exec:3.5.0:java (default-cli) @ library ---
+[环境] 已确认实际数据库 = library_demo_db
+[环境] DB 用户 = library
+[基线] 该书一册(id=1) total=1 available=1 active=0
+[基线] 该书两册(id=2) total=2 available=2 active=0
+[基线] 种子借阅图书(id=3) total=3 available=2 active=1
+--- 场景1：reader1、reader2 同时借最后 1 册（20 轮）---
+[PASS] 场景1 第01/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第02/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第03/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第04/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第05/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第06/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第07/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第08/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第09/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第10/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第11/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第12/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第13/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第14/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第15/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第16/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第17/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第18/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第19/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+[PASS] 场景1 第20/20轮 成功=1 失败=1(图书暂不可借) 库存 1→0→1 未归还记录 1→0 复借并归还通过
+--- 场景2：同一读者同时借有 2 册的同一本书（20 轮）---
+[PASS] 场景2 第01/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第02/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第03/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第04/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第05/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第06/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第07/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第08/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第09/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第10/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第11/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第12/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第13/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第14/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第15/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第16/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第17/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第18/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第19/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+[PASS] 场景2 第20/20轮 成功=1 失败=1(你已借阅此书，请归还后再借) 库存 2→1→2 未归还记录 1→0 复借并归还通过
+--- 场景3：同一记录被同时归还（20 轮）---
+[PASS] 场景3 第01/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第02/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第03/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第04/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第05/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第06/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第07/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第08/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第09/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第10/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第11/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第12/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第13/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第14/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第15/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第16/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第17/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第18/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第19/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+[PASS] 场景3 第20/20轮 成功=1 失败=1(该记录已归还) returned_at 已写入 库存 0→1
+--- 场景4：同一已归还记录被并发归档删除（10 轮）---
+[PASS] 场景4 第01/10轮 成功=1 失败=1(借阅记录不存在) 归档=1 库存保持=2
+[PASS] 场景4 第02/10轮 成功=1 失败=1(借阅记录不存在) 归档=1 库存保持=2
+[PASS] 场景4 第03/10轮 成功=1 失败=1(借阅记录不存在) 归档=1 库存保持=2
+[PASS] 场景4 第04/10轮 成功=1 失败=1(借阅记录不存在) 归档=1 库存保持=2
+[PASS] 场景4 第05/10轮 成功=1 失败=1(借阅记录不存在) 归档=1 库存保持=2
+[PASS] 场景4 第06/10轮 成功=1 失败=1(借阅记录不存在) 归档=1 库存保持=2
+[PASS] 场景4 第07/10轮 成功=1 失败=1(借阅记录不存在) 归档=1 库存保持=2
+[PASS] 场景4 第08/10轮 成功=1 失败=1(借阅记录不存在) 归档=1 库存保持=2
+[PASS] 场景4 第09/10轮 成功=1 失败=1(借阅记录不存在) 归档=1 库存保持=2
+[PASS] 场景4 第10/10轮 成功=1 失败=1(借阅记录不存在) 归档=1 库存保持=2
+[PASS] 原有种子借阅及对应库存保持不变
+=== ALL CONCURRENCY CHECKS PASSED (4 个场景：借还竞争 3 项 + 归档删除竞争 1 项) ===
+[WARNING] thread Thread[mysql-cj-abandoned-connection-cleanup,5,com.example.library.tool.BorrowConcurrencyCheck] was interrupted but is still alive after waiting at least 15000msecs
+[WARNING] thread Thread[mysql-cj-abandoned-connection-cleanup,5,com.example.library.tool.BorrowConcurrencyCheck] will linger despite being asked to die via interruption
+[WARNING] NOTE: 1 thread(s) did not finish despite being asked to via interruption. This is not a problem with exec:java, it is a problem with the running code. Although not serious, it should be remedied.
+[WARNING] Couldn't destroy threadgroup org.codehaus.mojo.exec.ExecJavaMojo$IsolatedThreadGroup[name=com.example.library.tool.BorrowConcurrencyCheck,maxpri=10]
+java.lang.IllegalThreadStateException
+    at java.lang.ThreadGroup.destroy (ThreadGroup.java:803)
+    at org.codehaus.mojo.exec.ExecJavaMojo.execute (ExecJavaMojo.java:330)
+    at org.apache.maven.plugin.DefaultBuildPluginManager.executeMojo (DefaultBuildPluginManager.java:126)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.doExecute2 (MojoExecutor.java:328)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.doExecute (MojoExecutor.java:316)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:212)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:174)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.access$000 (MojoExecutor.java:75)
+    at org.apache.maven.lifecycle.internal.MojoExecutor$1.run (MojoExecutor.java:162)
+    at org.apache.maven.plugin.DefaultMojosExecutionStrategy.execute (DefaultMojosExecutionStrategy.java:39)
+    at org.apache.maven.lifecycle.internal.MojoExecutor.execute (MojoExecutor.java:159)
+    at org.apache.maven.lifecycle.internal.LifecycleModuleBuilder.buildProject (LifecycleModuleBuilder.java:105)
+    at org.apache.maven.lifecycle.internal.LifecycleModuleBuilder.buildProject (LifecycleModuleBuilder.java:73)
+    at org.apache.maven.lifecycle.internal.builder.singlethreaded.SingleThreadedBuilder.build (SingleThreadedBuilder.java:53)
+    at org.apache.maven.lifecycle.internal.LifecycleStarter.execute (LifecycleStarter.java:118)
+    at org.apache.maven.DefaultMaven.doExecute (DefaultMaven.java:261)
+    at org.apache.maven.DefaultMaven.doExecute (DefaultMaven.java:173)
+    at org.apache.maven.DefaultMaven.execute (DefaultMaven.java:101)
+    at org.apache.maven.cli.MavenCli.execute (MavenCli.java:906)
+    at org.apache.maven.cli.MavenCli.doMain (MavenCli.java:283)
+    at org.apache.maven.cli.MavenCli.main (MavenCli.java:206)
+    at jdk.internal.reflect.NativeMethodAccessorImpl.invoke0 (Native Method)
+    at jdk.internal.reflect.NativeMethodAccessorImpl.invoke (NativeMethodAccessorImpl.java:77)
+    at jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke (DelegatingMethodAccessorImpl.java:43)
+    at java.lang.reflect.Method.invoke (Method.java:569)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.launchEnhanced (Launcher.java:255)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.launch (Launcher.java:201)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.mainWithExitCode (Launcher.java:361)
+    at org.codehaus.plexus.classworlds.launcher.Launcher.main (Launcher.java:314)
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  21.803 s
+[INFO] Finished at: 2026-12-16T15:43:29+08:00
+[INFO] ------------------------------------------------------------------------
+

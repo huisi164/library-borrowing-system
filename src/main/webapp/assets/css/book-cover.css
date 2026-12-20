@@ -1,0 +1,60 @@
+/* 仅图书目录与图书表单使用，保持原有表格列数及移动端库存位置。 */
+.books-table td:first-child { position: relative; padding-left: 56px; height: 82px; }
+.books-table td:first-child::before, .cover-link {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    transform: translateY(-50%);
+    width: 42px;
+    height: 60px;
+    border-radius: 2px 5px 5px 2px;
+    overflow: hidden;
+}
+.books-table td:first-child:not(:has(.cover-link))::before {
+    content: "";
+    background: var(--inset) url("../bookplate.svg") center / 72% auto no-repeat;
+    box-shadow: inset 3px 0 #dedacf, inset 0 0 0 1px var(--line);
+}
+.cover-link { background: var(--inset); box-shadow: 0 1px 4px #0002; cursor: zoom-in; }
+.cover-link img, .cover-frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.cover-editor {
+    display: grid;
+    grid-template-columns: 86px minmax(0, 1fr);
+    align-items: center;
+    gap: 18px;
+    padding: 16px;
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+}
+.cover-frame {
+    position: relative;
+    display: grid;
+    place-items: center;
+    background: var(--inset);
+    color: var(--soft);
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    border-radius: 3px 8px 8px 3px;
+    overflow: hidden;
+    box-shadow: inset 4px 0 #dedacf;
+}
+.cover-frame .icon { width: 30px; height: 30px; }
+.cover-frame img { position: absolute; inset: 0; background: var(--inset); }
+.cover-frame img[hidden] { display: none; }
+.cover-controls strong { font-size: 15px; margin-right: 5px; }
+.cover-controls p { line-height: 1.5; margin-top: 5px; overflow-wrap: anywhere; }
+.cover-controls p:empty { display: none; }
+.cover-actions { display: flex; gap: 6px 12px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+.cover-actions label { font-size: 14px; cursor: pointer; }
+.cover-actions input[type=file] { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.cover-actions label[for=cover] { padding: 7px 15px; background: var(--inset); border-radius: 20px; }
+.cover-actions label[for=cover]:hover { background: var(--line); }
+.cover-actions input[type=file]:focus-visible + label { outline: 2px solid var(--ink); outline-offset: 2px; }
+.cover-actions input[type=checkbox] { margin: 0 -7px 0 0; accent-color: var(--ink); width: 16px; height: 16px; }
+.cover-controls:has(input:invalid) #cover-state { color: #9b321b; }
+@media (max-width: 760px) {
+    .books-table tr { position: relative; padding-left: 55px; min-height: 100px; }
+    .books-table tr td:first-child { position: static; height: auto; padding-left: 0; }
+    .cover-editor { padding: 12px; gap: 12px; grid-template-columns: 70px minmax(0, 1fr); }
+}

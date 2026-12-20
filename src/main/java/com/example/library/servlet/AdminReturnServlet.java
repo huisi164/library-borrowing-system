@@ -1,0 +1,44 @@
+package com.example.library.servlet;
+
+import com.example.library.dto.LoginUser;
+import com.example.library.entity.Role;
+import com.example.library.exception.BusinessException;
+import com.example.library.exception.DataAccessException;
+import com.example.library.exception.NotFoundException;
+import com.example.library.service.CounterService;
+import java.io.IOException;
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+@WebServlet("/admin/loans/return")
+public final class AdminReturnServlet extends BaseServlet {
+    private final CounterService service = new CounterService();
+
+    @Override
+    protected void doPost(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
+        LoginUser user = ServletSupport.requireRole(req, res, Role.ADMIN);
+        if (user == null) {
+            return;
+        }
+        Long recordId = ServletSupport.parsePositiveLong(req.getParameter("recordId"));
+        if (recordId == null) {
+            res.sendError(HttpServletResponse.SC_BAD_REQUEST, "recordId 必须是正整数");
+            return;
+        }
+        try {
+            service.giveBack(req.getParameter("code"), recordId);
+            flash(req, "success", "归还成功");
+            res.sendRedirect(req.getContextPath() + "/admin/counter");
+        } catch (NotFoundException e) {
+            res.sendError(HttpServletResponse.SC_NOT_FOUND, e.getMessage());
+        } catch (BusinessException e) {
+            flash(req, "error", e.getMessage());
+            res.sendRedirect(req.getContextPath() + "/admin/counter");
+        } catch (DataAccessException e) {
+            log("归还失败 recordId=" + recordId, e);
+            throw new ServletException("归还失败", e);
+        }
+    }
+}

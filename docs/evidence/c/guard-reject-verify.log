@@ -1,0 +1,10 @@
+﻿=== CONCURRENCY CHECK FAILED ===
+java.lang.IllegalStateException: 实际数据库不匹配：期望 library_demo_db，getCatalog() 返回 library_demo_db_review，已停止且未执行任何写入
+	at com.example.library.tool.DemoDatabaseGuard.requireExpected(DemoDatabaseGuard.java:20)
+	at com.example.library.tool.BorrowConcurrencyCheck.checkEnvironment(BorrowConcurrencyCheck.java:85)
+	at com.example.library.tool.BorrowConcurrencyCheck.main(BorrowConcurrencyCheck.java:46)
+	at org.codehaus.mojo.exec.ExecJavaMojo.doMain(ExecJavaMojo.java:375)
+	at org.codehaus.mojo.exec.ExecJavaMojo.doExec(ExecJavaMojo.java:364)
+	at org.codehaus.mojo.exec.ExecJavaMojo.lambda$execute$0(ExecJavaMojo.java:286)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+

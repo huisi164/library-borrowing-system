@@ -23,7 +23,7 @@
 <main class="editor">
     <a class="back" href="<c:out value='${returnUrl}'/>"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#back"/></svg>图书管理</a>
     <h1>${bookForm.edit ? '编辑图书' : '新增图书'}</h1>
-    <p class="voice">${bookForm.edit ? '可更换封面或修改书目信息，库存随借还自动更新。' : '录入馆藏信息，新增图书将直接上架。'}</p>
+    <p class="voice">${bookForm.edit ? '可修改书目信息、封面和在馆册数。' : '录入馆藏信息，新增图书将直接上架。'}</p>
     <c:if test="${not empty requestScope.errorMessage}">
         <p class="form-error" role="alert"><c:out value="${requestScope.errorMessage}"/></p>
     </c:if>
@@ -96,7 +96,15 @@
         </label>
         <c:choose>
             <c:when test="${bookForm.edit}">
-                <p class="static-value">总册数为 <c:out value="${bookForm.totalCopies}"/> 册</p>
+                <input type="hidden" name="stockSnapshot" value="${stock.snapshot()}">
+                <label>在馆册数（含待领取）
+                    <input type="number" name="onsiteCopies" required step="1"
+                           min="${stock.minimum()}" max="${stock.maximum()}" aria-describedby="stock-hint stock-summary"
+                           data-borrowed="${stock.borrowed()}" data-held="${stock.held()}"
+                           value="<c:out value='${bookForm.onsiteCopies}'/>">
+                </label>
+                <p class="hint" id="stock-hint">已借出 ${stock.borrowed()} 册，待领取 ${stock.held()} 册。请输入 ${stock.minimum()} 至 ${stock.maximum()} 册。</p>
+                <p class="static-value" id="stock-summary" aria-live="polite">总册数为 ${stock.total()} 册，可借 ${stock.available()} 册。</p>
             </c:when>
             <c:otherwise>
                 <label>总册数

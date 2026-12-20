@@ -37,6 +37,13 @@ public final class BookForm {
     private String title = "";
     private String author = "";
     private String totalCopies = "";
+    private String onsiteCopies;
+    private String stockSnapshot;
+
+    public String getOnsiteCopies() { return onsiteCopies; }
+    public void setOnsiteCopies(String value) { onsiteCopies = value; }
+    public String getStockSnapshot() { return stockSnapshot; }
+    public void setStockSnapshot(String value) { stockSnapshot = value; }
 
     public static BookForm empty() {
         return new BookForm();
@@ -63,7 +70,7 @@ public final class BookForm {
     public String getTotalCopies() { return totalCopies; }
     public void setTotalCopies(String totalCopies) { this.totalCopies = totalCopies == null ? "" : totalCopies; }
 
-    /** 编辑态只修改书目资料和封面，总册数以数据库为准。 */
+    /** 编辑态通过在馆册数调整馆藏，忽略客户端提交的总册数和可借数。 */
     public boolean isEdit() {
         return !bookId.isEmpty();
     }

@@ -107,6 +107,14 @@ function Test-ReaderAccount($reader, $readerToken, $id, $otherId, $mgr, $mt) {
     $page = Invoke-TestRequest $reader '/loans'
     Confirm-Response $page 200 '' '已有有效借阅码'
     if (!$page.Content.Contains($code)) { throw '重复申请替换了原码' }
+    $hit=Invoke-TestRequest $mgr '/admin/users' @{q=" $code ";csrfToken=$mt}
+    Confirm-Response $hit 200 '' '借阅码匹配结果'
+    Confirm-Response $hit 200 '' 'data-select-all'
+    if ((Get-RowCount $hit) -ne 1 -or !$hit.Content.Contains('data-reader-id="'+$id+'"') -or
+        $hit.Content.Contains('q='+$code)) {throw '借阅码未唯一命中本人或出现在链接中'}
+    Confirm-Response (Invoke-TestRequest $mgr '/admin/users' @{q=$code.ToLowerInvariant();csrfToken=$mt}) 200 '' '没有找到读者'
+    Confirm-Response (Invoke-TestRequest $mgr '/admin/users' @{q=$code;csrfToken='bad'}) 403
+    Confirm-Response (Invoke-TestRequest $reader '/admin/users' @{q=$code;csrfToken=$readerToken}) 403
     $form = @{action='credit';userId=$id;credit=4;csrfToken=$readerToken}
     Confirm-Response (Invoke-TestRequest $reader '/admin/account' $form) 403
     $form.csrfToken=$mt
@@ -117,6 +125,7 @@ function Test-ReaderAccount($reader, $readerToken, $id, $otherId, $mgr, $mt) {
     Confirm-Response (Invoke-TestRequest $mgr '/admin/users') 200 '' '请选择 1 至 5 分'
     $revoke=@{action='revoke';userId=$id;code=$code;csrfToken=$mt}
     Confirm-Response (Invoke-TestRequest $mgr '/admin/account' $revoke) 302 '/admin/users'
+    Confirm-Response (Invoke-TestRequest $mgr '/admin/users' @{q=$code;csrfToken=$mt}) 200 '' '没有找到读者'
     Confirm-Response (Invoke-TestRequest $reader '/loans') 200 '' '申请借阅码'
     Confirm-Response (Invoke-TestRequest $reader '/loans/code' $issue) 302 '/loans'
     Confirm-Response (Invoke-TestRequest $mgr '/admin/account' $revoke) 302 '/admin/users'
@@ -137,6 +146,8 @@ function Test-ReaderAccount($reader, $readerToken, $id, $otherId, $mgr, $mt) {
     Confirm-Response $inbox 200 '' '借阅码已注销'
     if (!$inbox.Content.Contains("中文&lt;$tag&gt;")) { throw '消息未送达或未转义' }
     $sent = Invoke-TestRequest $mgr '/messages?box=sent'
+    Confirm-Response $sent 200 '' 'data-select-all'
+    if ($inbox.Content.Contains('data-select-all')) { throw '收件箱不应显示撤回全选按钮' }
     $ids = [regex]::Matches($sent.Content,'name="ids" value="(\d+)"')
     if ($ids.Count -lt 2 -or ([regex]::Matches($sent.Content,$tag)).Count -ne 2) { throw '群发数量不对' }
     $letters = [regex]::Matches($sent.Content,'(?s)<label class="letter">.*?</label>') |
@@ -196,6 +207,8 @@ foreach($n in 1..11){
     Confirm-Response (Invoke-TestRequest $mgr '/admin/users/create' $new) 302 '/admin/users'
 }
 $search='/admin/users?q='+[uri]::EscapeDataString($prefix)
+$postSearch=Invoke-TestRequest $mgr '/admin/users' @{q=$prefix;csrfToken=$mt}
+Confirm-Response $postSearch 200 '' '共 12 位读者 · 第 1 / 2 页'
 $first=Invoke-TestRequest $mgr $search
 Confirm-Response $first 200 '' '共 12 位读者 · 第 1 / 2 页'
 $link=[regex]::Match($first.Content,'rel="next" href="([^"]+)"').Groups[1].Value

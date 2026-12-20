@@ -3,6 +3,8 @@ package com.example.library.dao.impl;
 import com.example.library.dao.BookDao;
 import com.example.library.dto.BookPage;
 import com.example.library.entity.Book;
+import com.example.library.entity.BookStock;
+import com.example.library.exception.NotFoundException;
 import com.example.library.entity.Publication;
 import com.example.library.exception.DataAccessException;
 import com.example.library.exception.ValidationException;
@@ -153,11 +155,50 @@ public final class JdbcBookDao implements BookDao {
     @Override
     public int updateMeta(long bookId, String title, String author, Long categoryId, byte[] coverJpeg,
                           boolean removeCover, Publication publication) {
+        try (Connection conn = DBUtil.getConnection()) {
+            return update(conn, bookId, title, author, categoryId, coverJpeg, removeCover, publication, null);
+        } catch (SQLException e) {
+            throw new DataAccessException("更新图书失败", e);
+        }
+    }
+
+    @Override
+    public BookStock stock(long bookId) {
+        return DeskDao.transact(db -> stock(db, bookId));
+    }
+
+    private BookStock stock(DeskDao db, long id) throws SQLException {
+        var row = db.one("""
+                SELECT total_copies, available_copies,
+                       (SELECT COUNT(*) FROM borrow_records WHERE book_id=b.id AND returned_at IS NULL) borrowed,
+                       (SELECT COUNT(*) FROM pickup_holds WHERE book_id=b.id) held
+                FROM books b WHERE id=?
+                """, id);
+        if (row == null) throw new NotFoundException("图书不存在");
+        return new BookStock(((Number)row.get("total_copies")).intValue(),
+                ((Number)row.get("available_copies")).intValue(),
+                ((Number)row.get("borrowed")).intValue(), ((Number)row.get("held")).intValue());
+    }
+
+    @Override
+    public int updateWithStock(long id, String title, String author, Long categoryId, byte[] cover,
+                               boolean removeCover, Publication publication, String expected, int onsite) {
+        return DeskDao.transact(db -> {
+            // 柜台和预约事务也先锁这本书才能修改相关记录。锁内重读，防止旧表单覆盖新借还。
+            if (!lockById(db.connection(), id)) throw new NotFoundException("图书不存在");
+            BookStock next = stock(db, id).resize(expected, onsite);
+            return update(db.connection(), id, title, author, categoryId, cover, removeCover, publication, next);
+        });
+    }
+
+    private int update(Connection conn, long bookId, String title, String author, Long categoryId,
+                       byte[] coverJpeg, boolean removeCover, Publication publication, BookStock stock) {
         // 未操作封面时不写该列，避免覆盖其他管理员刚上传的图片。
         boolean changeCover = removeCover || coverJpeg != null;
         String extra = publication == null ? "" : ", isbn = ?, publisher = ?, published_on = ?, min_score = ?";
+        if (stock != null) extra += ", total_copies = ?, available_copies = ?";
         String sql = UPDATE_META + extra + (changeCover ? ", cover_jpeg = ?" : "") + " WHERE id = ?";
-        try (Connection conn = DBUtil.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, title);
             ps.setString(2, author);
             ps.setObject(3, categoryId, java.sql.Types.BIGINT);
@@ -165,6 +206,10 @@ public final class JdbcBookDao implements BookDao {
             if (publication != null) {
                 bindPublication(ps, index, publication);
                 index += 4;
+            }
+            if (stock != null) {
+                ps.setInt(index++, stock.total());
+                ps.setInt(index++, stock.available());
             }
             if (changeCover) ps.setBytes(index++, coverJpeg);
             ps.setLong(index, bookId);

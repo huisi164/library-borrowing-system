@@ -11,7 +11,9 @@
 .desk-form :is(input:not([type=hidden]),textarea,select) { color: var(--ink); font: inherit; border: 1px solid var(--line); border-radius: 10px; background: var(--white); padding: 9px; max-width: 100%; min-width: 0; }
 .desk-form textarea { flex: 1 0 100%; resize: vertical; }
 .desk-box .desk-form button, .desk-actions button { padding: 9px 16px; background: var(--ink); color: white; border-radius: 22px; font: 500 14px/1.5 var(--sans); white-space: nowrap; }
-.desk-form button.quiet, .desk-actions button.quiet { color: var(--ink); background: var(--white); border: 1px solid var(--line); }
+.desk-form button.quiet, .desk-actions button.quiet, .page-selection button[data-select-all].quiet { color: var(--ink); background: var(--white); border: 1px solid var(--line); }
+.page-selection { display: inline-flex; gap: 10px; align-items: center; font-size: 13px; color: var(--secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.page-selection button[data-select-all].quiet:hover { background: var(--paper); border-color: var(--soft); }
 .desk-code { font: 600 21px/1.6 Consolas,monospace; letter-spacing: 2px; }
 .letter { display: flex; gap: 14px; padding: 22px 4px; border-top: 1px solid var(--line); cursor: pointer; align-items: flex-start; }
 .letter small b { margin-left: 10px; color: #A04427; }
@@ -28,7 +30,13 @@
 
 .user-table .profile-edit { margin-top: 5px; font: 400 13px/1.6 var(--sans); color: var(--secondary); white-space: normal; }
 .profile-edit summary { cursor:pointer; }
-.user-table .profile-edit .desk-form button { color: white; background: var(--ink); padding: 7px 13px; }
+.user-table .profile-edit .desk-form { display: flex; margin: 10px 0 0; gap: 8px; }
+.profile-edit .desk-form select { height: 36px; padding: 0 8px; }
+.user-table .profile-edit button {
+    min-height: 36px; padding: 6px 14px; border-radius: 18px; text-decoration: none;
+    font: 500 13px/1.5 var(--sans); color: var(--white); background: #A04427;
+}
+.user-table .profile-edit button:hover { background: #84371F; }
+.user-table .profile-edit button.quiet { color: #963E27; background: transparent; border: 1px solid #DFC2B4; }
+.user-table .profile-edit button.quiet:hover { background: #F8E9E1; }
 .profile-edit .desk-code { font-size: 15px; }
-
-.user-table .profile-edit form.desk-form { display:flex; margin: 8px 0; }

@@ -5,6 +5,8 @@ import com.example.library.dto.LoginUser;
 import com.example.library.exception.BusinessException;
 import com.example.library.exception.NotFoundException;
 import com.example.library.service.ReaderService;
+import com.example.library.service.ReaderDesk;
+import java.util.List;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -17,21 +19,33 @@ import javax.servlet.http.*;
 public final class AdminReaderServlet extends BaseServlet {
     private final ReaderService readers = new ReaderService(new JdbcReaderDao());
 
+    private final ReaderDesk desk = new ReaderDesk();
+
+    private void showReaders(HttpServletRequest req, HttpServletResponse res, boolean searchCode)
+            throws ServletException, IOException {
+        String q = req.getParameter("q");
+        String keyword = q == null ? "" : q.strip();
+        // 只接收 POST 中的借阅码。匹配后不再回填到搜索框、翻页链接和删除回跳地址。
+        long uid = searchCode ? desk.findCodeOwner(keyword) : 0;
+        ReaderService.Page page = uid > 0
+                ? new ReaderService.Page(List.of(readers.requireReader(uid)), "", 1, 1, 1)
+                : readers.search(keyword, req.getParameter("page"));
+        req.setAttribute("byCode", uid > 0);
+        req.setAttribute("readers", page.items());
+        req.setAttribute("profiles", desk.profiles(page.items()));
+        req.setAttribute("keyword", page.keyword());
+        req.setAttribute("total", page.total());
+        req.setAttribute("number", page.number());
+        req.setAttribute("pages", page.pages());
+        moveFlash(req);
+        render(req, res, "admin/users");
+    }
+
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
         try {
             switch (req.getServletPath()) {
-                case "/admin/users" -> {
-                    ReaderService.Page page = readers.search(req.getParameter("q"), req.getParameter("page"));
-                    req.setAttribute("readers", page.items());
-                    req.setAttribute("profiles",new com.example.library.service.ReaderDesk().profiles(page.items()));
-                    req.setAttribute("keyword", page.keyword());
-                    req.setAttribute("total", page.total());
-                    req.setAttribute("number", page.number());
-                    req.setAttribute("pages", page.pages());
-                    moveFlash(req);
-                    render(req, res, "admin/users");
-                }
+                case "/admin/users" -> showReaders(req, res, false);
                 case "/admin/users/new" -> render(req, res, "admin/reader-form");
                 case "/admin/users/edit" -> {
                     LoginUser reader = readers.requireReader(ReaderService.positive(req.getParameter("userId"), "读者编号"));
@@ -67,6 +81,17 @@ public final class AdminReaderServlet extends BaseServlet {
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse res) throws ServletException, IOException {
         String path = req.getServletPath();
+        if (path.equals("/admin/users")) {
+            if (!AdminGuard.ensure(req, res)) return;
+            try {
+                showReaders(req, res, true);
+            } catch (NotFoundException e) {
+                res.sendError(404);
+            } catch (BusinessException e) {
+                badRequest(req, res, e);
+            }
+            return;
+        }
         boolean create = path.equals("/admin/users/create");
         boolean delete = path.equals("/admin/users/delete");
         if (!create && !delete && !path.equals("/admin/users/update")) {

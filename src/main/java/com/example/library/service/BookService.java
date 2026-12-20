@@ -5,6 +5,7 @@ import com.example.library.dao.impl.JdbcBookDao;
 import com.example.library.dto.BookForm;
 import com.example.library.dto.BookPage;
 import com.example.library.entity.Book;
+import com.example.library.entity.BookStock;
 import com.example.library.entity.Publication;
 import com.example.library.entity.Role;
 import com.example.library.exception.BusinessException;
@@ -14,7 +15,7 @@ import com.example.library.exception.ValidationException;
 import java.util.List;
 
 /**
- * 图书管理与检索的业务规则。库存增减不在这里做，由借还事务（C）调用库存 DAO 完成。
+ * 图书管理与检索的业务规则。管理员调整在馆数量，待取和借阅状态由柜台事务维护。
  */
 public final class BookService {
     public static final int MAX_KEYWORD_LENGTH = 100;
@@ -121,6 +122,10 @@ public final class BookService {
         }
     }
 
+    public BookStock stock(long id) {
+        return bookDao.stock(id);
+    }
+
     public void update(long bookId, BookForm form) {
         Book original = requireBook(bookId);
         String title = requiredText(form.getTitle(), "书名", MAX_TITLE_LENGTH, "title");
@@ -131,10 +136,20 @@ public final class BookService {
             throw new ValidationException("请在上传新封面和移除原封面中选择一项", "cover");
         }
         byte[] jpeg = BookCover.normalize(form.getCoverUpload());
-        if (bookDao.updateMeta(bookId, title, author, categoryId, jpeg, form.isRemoveCover(),
-                publication(form, original.getPublication())) != 1) {
-            throw new NotFoundException(MSG_BOOK_NOT_FOUND);
+        Publication data = publication(form, original.getPublication());
+        String onsite = form.getOnsiteCopies();
+        int rows;
+        if (onsite == null && form.getStockSnapshot() == null) {
+            // 旧版和仅上传封面的表单不提交在馆数量，不能据此改动库存。
+            rows = bookDao.updateMeta(bookId, title, author, categoryId, jpeg, form.isRemoveCover(), data);
+        } else {
+            if (onsite == null || !onsite.matches("[0-9]{1,5}")) {
+                throw new ValidationException("在馆册数须为 0 至 10000 的整数。", "onsiteCopies");
+            }
+            rows = bookDao.updateWithStock(bookId, title, author, categoryId, jpeg, form.isRemoveCover(),
+                    data, form.getStockSnapshot(), Integer.parseInt(onsite));
         }
+        if (rows != 1) throw new NotFoundException(MSG_BOOK_NOT_FOUND);
     }
 
     public void activate(long bookId) {

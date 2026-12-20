@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.example.library.dto.BookForm;
 import com.example.library.dto.BookPage;
 import com.example.library.entity.Book;
+import com.example.library.entity.BookStock;
 import com.example.library.exception.BusinessException;
 import com.example.library.exception.NotFoundException;
 import com.example.library.exception.ValidationException;
@@ -52,6 +53,47 @@ class BookServiceTest {
         db.addBook(3L, "数据库系统概念", "Abraham Silberschatz", 3, 3);
         db.books.get(3L).active = false;
         service = new BookService(new FakeLibrary.FakeBookDao(db));
+    }
+
+    @Test
+    void onsiteIncludesHoldsAndExcludesLoans() {
+        BookStock original = new BookStock(6, 2, 3, 1);
+        assertEquals(3, original.onsite());
+        assertEquals(new BookStock(4, 0, 3, 1), original.resize(original.snapshot(), 1));
+        assertEquals(new BookStock(8, 4, 3, 1), original.resize(original.snapshot(), 5));
+        assertThrows(ValidationException.class, () -> original.resize(original.snapshot(), 0));
+        assertThrows(ValidationException.class, () -> original.resize(original.snapshot(), 9998));
+        assertThrows(ValidationException.class, () -> original.resize("6:2:4:0", 4));
+        assertThrows(ValidationException.class, () -> new BookStock(6, 2, 1, 1).resize("6:2:1:1", 2));
+    }
+
+    @Test
+    void stockEditKeepsOutstandingLoanAndRejectsStaleForm() {
+        BookForm form = form("借出一本", "作者", "999");
+        form.setOnsiteCopies("4");
+        form.setStockSnapshot(service.stock(2).snapshot());
+        service.update(2, form);
+        assertEquals(new BookStock(5, 4, 1, 0), service.stock(2));
+        form.setTitle("不能覆盖");
+        assertThrows(ValidationException.class, () -> service.update(2, form));
+        assertEquals("借出一本", service.requireBook(2).getTitle());
+        form.setStockSnapshot(service.stock(2).snapshot());
+        form.setOnsiteCopies("0");
+        service.update(2, form);
+        assertEquals(new BookStock(1, 0, 1, 0), service.stock(2));
+    }
+
+    @Test
+    void stockEditRequiresValidQuantityAndSnapshot() {
+        BookForm form = form("书", "作者", "1");
+        form.setOnsiteCopies("3");
+        assertThrows(ValidationException.class, () -> service.update(1, form));
+        form.setStockSnapshot(service.stock(1).snapshot());
+        for (String raw : List.of("", "0", "-2", "1.5", "10001", "100000")) {
+            form.setOnsiteCopies(raw);
+            assertThrows(ValidationException.class, () -> service.update(1, form));
+        }
+        assertEquals(2, service.stock(1).available());
     }
 
     @Test

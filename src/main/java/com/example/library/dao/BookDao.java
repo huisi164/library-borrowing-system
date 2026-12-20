@@ -2,6 +2,7 @@ package com.example.library.dao;
 
 import com.example.library.dto.BookPage;
 import com.example.library.entity.Book;
+import com.example.library.entity.BookStock;
 import com.example.library.entity.Publication;
 import java.sql.Connection;
 import java.util.List;
@@ -46,6 +47,12 @@ public interface BookDao {
         if (!Publication.DEFAULT.equals(publication)) throw new UnsupportedOperationException("不支持出版资料");
         return updateMeta(id, title, author, categoryId, cover, removeCover);
     }
+
+    BookStock stock(long bookId);
+
+    /** 库存和书目必须一起保存，发生冲突时不写入任何字段。 */
+    int updateWithStock(long id, String title, String author, Long categoryId, byte[] cover,
+                        boolean removeCover, Publication publication, String expected, int onsite);
 
     /** 下架图书：is_active 置为 0，返回影响行数。 */
     int deactivate(long bookId);

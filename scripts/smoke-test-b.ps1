@@ -132,6 +132,34 @@ Note '伪造 userId 不改变归属' ((Get-BookRow $theirs '书单样例11').Con
 Note '仅显示有效记录和上架书' (!(Get-BookRow $mine '书单样例09').Contains('我已借阅') -and
     !(Get-BookRow $mine '书单样例08').Contains('待领取') -and !$mine.Body.Contains('书单样例12') -and
     !$mine.Body.Contains('/admin/books')) '已还、超时、下架及管理入口'
+Note '两端信誉门槛文案和馆内阅览' ($newRow.Contains('信誉分达1分可借阅') -and
+    (Get-BookRow $mine '书单样例05').Contains('信誉分达5分可借阅') -and
+    (Get-BookRow $mine '书单样例06').Contains('仅馆内阅览')) '1/5/仅馆内'
+function Get-StockSnapshot($id) {
+    $edit = Req $admin "$BASE/admin/books/edit?bookId=$id"
+    $version = [regex]::Match($edit.Body,'name="stockSnapshot" value="([0-9:]+)"').Groups[1].Value
+    if (!$version -or !$edit.Body.Contains('name="onsiteCopies"')) {throw '编辑页缺少库存输入或快照'}
+    return $version
+}
+$stock = @{bookId=110; title='书单样例10'; author='乙'; csrfToken=$tok; onsiteCopies=0; stockSnapshot=(Get-StockSnapshot 110)}
+$below = Req $admin "$Base/admin/books/update" POST $stock
+Note '不能扣减已为读者保留的册数' ($below.Status -eq 400 -and $below.Body.Contains('尚有 1 册待领取')) '已有一册待取'
+$stock.bookId=111
+$stock.title='书单样例11'
+$stock.stockSnapshot=Get-StockSnapshot 111
+$stock.onsiteCopies=3
+$increase=Req $admin "$Base/admin/books/update" POST $stock
+$check=Get-StockSnapshot 111
+Note '调整在馆册数保留在借数量' ($increase.Status -eq 302 -and $check -eq '4:3:1:0') '已借出1册，在馆3册'
+$stock.title='旧表单不得改名'
+$stale=Req $admin "$Base/admin/books/update" POST $stock
+Note '旧表单不能覆盖新库存' ($stale.Status -eq 400 -and $stale.Body.Contains('库存已变化') -and
+    (Get-BookRow (Req $admin "$Base/admin/books?q=$(Q '书单样例11')") '书单样例11').Contains('乙')) '书名与库存一起保护'
+$stock.title='书单样例11'
+$stock.onsiteCopies=0
+$stock.stockSnapshot=$check
+$restore=Req $admin "$Base/admin/books/update" POST $stock
+Note '全部借出时在馆数可为零' ($restore.Status -eq 302 -and (Get-StockSnapshot 111) -eq '1:0:1:0') '恢复样例'
 $applyCode = Req $reader "$Base/loans/code" POST @{csrfToken=$rtok}
 $mine = Req $reader $sampleUrl
 $eligible = Get-BookRow $mine '书单样例09'
@@ -345,5 +373,3 @@ $script:results | Format-Table -AutoSize | Out-String -Width 220 | Write-Host
 $pass = ($script:results | Where-Object { $_.结果 -eq "通过" }).Count
 Write-Host ("通过 {0} / {1}" -f $pass, $script:results.Count)
 if ($pass -ne $script:results.Count) { throw "存在未通过的图书验收场景" }
-
-

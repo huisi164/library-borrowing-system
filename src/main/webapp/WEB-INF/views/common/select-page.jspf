@@ -1,0 +1,4 @@
+<%@ page pageEncoding="UTF-8" %><span class="page-selection" hidden>
+    <button type="button" class="quiet" data-select-all>全选本页</button>
+    <span role="status"></span>
+</span>

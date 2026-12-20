@@ -74,3 +74,19 @@
         file.focus();
     });
 })();
+
+// 保存前显示数量变化，服务端会在持有图书行锁时重新核算。
+const onsiteInput = document.querySelector('input[name="onsiteCopies"]');
+if (onsiteInput) {
+    const summary = document.getElementById('stock-summary');
+    const borrowed = Number(onsiteInput.dataset.borrowed);
+    const held = Number(onsiteInput.dataset.held);
+    const preview = () => {
+        const n = onsiteInput.valueAsNumber;
+        summary.textContent = onsiteInput.validity.valid
+            ? `总册数为 ${n + borrowed} 册，可借 ${n - held} 册。`
+            : '请填写范围内的整数。';
+    };
+    onsiteInput.addEventListener('input', preview);
+    preview();
+}

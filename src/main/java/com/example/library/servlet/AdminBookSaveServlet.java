@@ -52,6 +52,8 @@ public final class AdminBookSaveServlet extends BaseServlet {
                 return;
             }
             form.setBookId(String.valueOf(bookId));
+            form.setOnsiteCopies(req.getParameter("onsiteCopies"));
+            form.setStockSnapshot(req.getParameter("stockSnapshot"));
         }
 
         try {
@@ -81,11 +83,16 @@ public final class AdminBookSaveServlet extends BaseServlet {
             clearFlash(req);
             res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             if (editing) {
-                // 编辑表单不提交总册数，校验失败时从数据库回填只读值，页面才不会被清空。
+                // 冲突后展示最新库存，不能以旧数量配新快照再次提交。
                 try {
                     Book original = service.requireBook(bookId);
                     req.setAttribute("hasCover", original.isCoverPresent());
-                    form.setTotalCopies(String.valueOf(original.getTotalCopies()));
+                    var stock = service.stock(bookId);
+                    req.setAttribute("stock", stock);
+                    form.setTotalCopies(String.valueOf(stock.total()));
+                    if (!stock.snapshot().equals(form.getStockSnapshot()) || form.getOnsiteCopies() == null) {
+                        form.setOnsiteCopies(String.valueOf(stock.onsite()));
+                    }
                 } catch (NotFoundException gone) {
                     res.sendError(HttpServletResponse.SC_NOT_FOUND, gone.getMessage());
                     return;

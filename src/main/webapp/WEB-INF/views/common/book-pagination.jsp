@@ -5,6 +5,7 @@
         <c:url var="previous" value="${bookListPath}">
             <c:param name="q" value="${keyword}"/>
             <c:if test="${not empty categoryId}"><c:param name="categoryId" value="${categoryId}"/></c:if>
+            <c:if test="${not empty shelf}"><c:param name="shelf" value="${shelf}"/></c:if>
             <c:param name="page" value="${pageNumber - 1}"/>
         </c:url>
         <a class="plain-link" rel="prev" href="<c:out value='${previous}'/>">上一页</a>
@@ -14,6 +15,7 @@
         <c:url var="next" value="${bookListPath}">
             <c:param name="q" value="${keyword}"/>
             <c:if test="${not empty categoryId}"><c:param name="categoryId" value="${categoryId}"/></c:if>
+            <c:if test="${not empty shelf}"><c:param name="shelf" value="${shelf}"/></c:if>
             <c:param name="page" value="${pageNumber + 1}"/>
         </c:url>
         <a class="plain-link" rel="next" href="<c:out value='${next}'/>">下一页</a>

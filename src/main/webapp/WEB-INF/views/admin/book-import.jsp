@@ -1,5 +1,6 @@
 <%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
+<%@ include file="book-return.jspf" %>
 <!doctype html>
 <html lang="zh-CN">
 <head>
@@ -14,7 +15,7 @@
     <jsp:param name="section" value="books"/>
 </jsp:include>
 <main class="catalog import-page">
-    <a class="back" href="<c:url value='/admin/books'/>"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#back"/></svg>图书管理</a>
+    <a class="back" href="<c:out value='${returnUrl}'/>"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#back"/></svg>图书管理</a>
     <h1>批量导入图书</h1>
     <p class="voice"><span class="ribbon" aria-hidden="true"></span>先检查，再入库。书名和作者都相同的书会跳过，原有库存保持不变。</p>
     <c:if test="${not empty errorMessage}"><p class="form-error" role="alert"><c:out value="${errorMessage}"/></p></c:if>
@@ -32,7 +33,8 @@
                 <section>
                     <h2><span>2</span>上传并检查</h2>
                     <form method="post" enctype="multipart/form-data" action="<c:url value='/admin/books/import'/>">
-                        <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>">
+                        <%@ include file="book-filters.jspf" %>
+        <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>">
                         <input type="hidden" name="action" value="preview">
                         <p id="file-rule">仅限 .xlsx，最大 2 MB，单次最多 500 条。</p>
                         <input type="file" name="file" aria-label="图书 Excel 文件" required accept=".xlsx" aria-describedby="file-rule">
@@ -47,7 +49,7 @@
                 <div><dt>分类</dt><dd>选填，按分类名称匹配</dd></div>
                 <div><dt>总册数</dt><dd>1 至 10000 的整数</dd></div>
             </dl>
-            <p class="sheet-note">请使用原表头，公式请先粘贴为值。新书默认上架，可借册数等于总册数。封面可在导入后单独编辑。</p>
+            <p class="sheet-note">兼容旧四列模板。新版可填写 ISBN、出版社、出版日期（yyyy-MM-dd）和最低分（默认 1，0 仅馆内阅览）。公式请先粘贴为值。新书默认上架，可借册数等于总册数。封面可在导入后单独编辑。</p>
             <a class="plain-link" href="<c:url value='/admin/categories'/>">管理分类</a>
         </c:when>
         <c:otherwise>
@@ -57,7 +59,8 @@
                 <c:choose>
                     <c:when test="${batch.ready()}">
                         <form method="post" action="<c:url value='/admin/books/import'/>">
-                            <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>">
+                            <%@ include file="book-filters.jspf" %>
+        <input type="hidden" name="csrfToken" value="<c:out value='${sessionScope.csrfToken}'/>">
                             <input type="hidden" name="previewToken" value="<c:out value='${previewToken}'/>">
                             <button class="sheet-button" name="action" value="confirm">确认导入 ${batch.additions()} 种</button>
                             <button class="plain-link" name="action" value="cancel">取消导入</button>
@@ -66,7 +69,13 @@
                     </c:when>
                     <c:otherwise>
                         <p class="sheet-warning" role="alert">${batch.errors() gt 0 ? '本批未写入。请按行号修正后重新上传。' : '全部书目已存在，本批未写入。'}</p>
-                        <a class="plain-link" href="<c:url value='/admin/books/import'/>">重新上传</a>
+                        <c:url var="retryUrl" value="/admin/books/import">
+                            <c:param name="q" value="${keyword}"/>
+                            <c:param name="categoryId" value="${categoryId}"/>
+                            <c:param name="page" value="${pageNumber}"/>
+                            <c:param name="shelf" value="${shelf}"/>
+                        </c:url>
+                        <a class="plain-link" href="<c:out value='${retryUrl}'/>">重新上传</a>
                     </c:otherwise>
                 </c:choose>
             </section>
@@ -77,7 +86,12 @@
                     <c:forEach var="line" items="${batch.lines()}">
                         <tr class="${line.error() ? 'error-row' : (line.add() ? 'add-row' : 'skip-row')}">
                             <td>${line.number()}</td>
-                            <td><c:out value="${line.title()}"/></td>
+                            <td><c:out value="${line.title()}"/>
+                                <c:if test="${not line.error()}"><small class="book-details">
+                                    <c:out value="${line.data().isbn()}"/> <c:out value="${line.data().publisher()}"/>
+                                    <c:out value="${line.data().publishedOn()}"/> 最低分 ${line.data().minScore()}
+                                </small></c:if>
+                            </td>
                             <td><c:out value="${line.author()}"/></td>
                             <td><c:out value="${empty line.category() ? '未分类' : line.category()}"/></td>
                             <td><c:out value="${line.copies()}"/></td>

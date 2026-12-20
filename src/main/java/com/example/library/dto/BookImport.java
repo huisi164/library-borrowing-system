@@ -1,5 +1,6 @@
 package com.example.library.dto;
 
+import com.example.library.entity.Publication;
 import java.io.Serializable;
 import java.util.List;
 
@@ -12,10 +13,14 @@ public record BookImport(List<Line> lines) implements Serializable {
     public enum Status { ADD, SKIP, ERROR }
 
     public record Input(int number, String title, String author, String category, String copies,
-                        String error) {}
+                        String error, String isbn, String publisher, String publishedOn, String minScore) {
+        public Input(int number, String title, String author, String category, String copies, String error) {
+            this(number, title, author, category, copies, error, "", "", "", "");
+        }
+    }
 
     public record Line(int number, String title, String author, String category, Long categoryId,
-                       String copies, Status status, String message) implements Serializable {
+                       String copies, Status status, String message, Publication data) implements Serializable {
         public boolean add() { return status == Status.ADD; }
         public boolean error() { return status == Status.ERROR; }
         public int quantity() { return Integer.parseInt(copies); }

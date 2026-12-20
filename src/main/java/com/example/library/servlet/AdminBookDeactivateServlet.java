@@ -10,8 +10,8 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-/** 下架图书：POST /admin/books/deactivate，已有借阅记录仍可归还。 */
-@WebServlet("/admin/books/deactivate")
+/** 上下架图书，已有借阅记录仍可归还。 */
+@WebServlet({"/admin/books/deactivate", "/admin/books/activate"})
 public final class AdminBookDeactivateServlet extends BaseServlet {
     private final BookService service = new BookService();
 
@@ -28,17 +28,22 @@ public final class AdminBookDeactivateServlet extends BaseServlet {
             return;
         }
         try {
-            service.deactivate(bookId);
-            flash(req, "success", "图书已下架，读者列表不再展示，已有借阅仍可归还");
+            if ("/admin/books/activate".equals(req.getServletPath())) {
+                service.activate(bookId);
+                flash(req, "success", "图书已重新上架");
+            } else {
+                service.deactivate(bookId);
+                flash(req, "success", "图书已下架，读者列表不再展示，已有借阅仍可归还");
+            }
         } catch (NotFoundException e) {
             res.sendError(HttpServletResponse.SC_NOT_FOUND, e.getMessage());
             return;
         } catch (BusinessException e) {
             flash(req, "error", e.getMessage());
         } catch (DataAccessException e) {
-            log("下架图书失败 bookId=" + bookId, e);
-            throw new ServletException("下架图书失败", e);
+            log("更新上架状态失败 bookId=" + bookId, e);
+            throw new ServletException("更新上架状态失败", e);
         }
-        res.sendRedirect(req.getContextPath() + "/admin/books");
+        res.sendRedirect(BookListReturn.url(req));
     }
 }

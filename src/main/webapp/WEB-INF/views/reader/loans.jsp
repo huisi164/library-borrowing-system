@@ -21,8 +21,24 @@
         <h1>我的借阅</h1>
         <a class="add" href="<c:url value='/books'/>" aria-label="去借书"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#books"/></svg><span>去借书</span></a>
     </div>
-    <p class="voice"><span aria-hidden="true" class="ribbon"></span>每本书可借 14 天，逾期后仍可到柜台归还。</p>
+    <p class="voice"><span aria-hidden="true" class="ribbon"></span>还书请前往线下实际借阅点柜台处归还书籍并出示借阅码。</p>
     <jsp:include page="../common/reader-account.jsp"/>
+    <c:if test="${not empty holds}">
+        <section class="desk-box">
+            <h2>待领取</h2>
+            <small>请在 48 小时内凭借阅码到柜台取书，领取日起借 14 天。</small>
+            <c:forEach var="hold" items="${holds}">
+                <div class="desk-line">
+                    <div><strong><c:out value="${hold.title}"/></strong><small>领取截止 ${hold.deadline}</small></div>
+                    <form class="desk-form" method="post" action="<c:url value='/loans/cancel'/>">
+                        <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
+                        <input type="hidden" name="holdId" value="${hold.id}">
+                        <button type="submit" class="quiet">取消申请</button>
+                    </form>
+                </div>
+            </c:forEach>
+        </section>
+    </c:if>
     <c:if test="${overdueCount gt 0}">
         <aside class="due-alert" role="status">
             <span>逾期提醒 · ${overdueCount} 本书已逾期，请尽快到柜台归还。</span>
@@ -76,7 +92,25 @@
                                 </c:if></td>
                             <td><c:out value="${record.bookAuthor}"/></td>
                             <td><c:out value="${record.borrowedAtText}"/></td>
-                            <td><c:out value="${record.dueDateText}"/></td>
+                            <td>
+                                <c:out value="${record.dueDateText}"/>
+                                <c:set var="loan" value="${currentLoans[record.id]}"/>
+                                <c:if test="${not empty loan}">
+                                    <c:set var="left" value="${account.renewLimit - loan.renewals}"/>
+                                    <small class="book-details">已续 ${loan.renewals} 次 · 可续 ${loan.remaining lt 0 or left lt 0 ? 0 : left} 次</small>
+                                    <c:if test="${loan.remaining ge 0 and left gt 0}">
+                                        <form method="post" class="renew-form" action="<c:url value='/loans/renew'/>">
+                                            <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
+                                            <input type="hidden" name="recordId" value="${record.id}">
+                                            <input type="hidden" name="used" value="${loan.renewals}">
+                                            <select name="days" aria-label="续借天数">
+                                                <c:forEach var="n" begin="1" end="7"><option value="${n}">${n} 天</option></c:forEach>
+                                            </select>
+                                            <button class="plain-link" type="submit">续借</button>
+                                        </form>
+                                    </c:if>
+                                </c:if>
+                            </td>
                             <td><c:out value="${empty record.returnedAtText ? '—' : record.returnedAtText}"/></td>
                             <td>
                                 <span class="status status-${record.statusCode}"><c:out value="${record.statusText}"/></span>

@@ -37,6 +37,7 @@ public final class MessagesServlet extends BaseServlet {
             });
         } catch (BusinessException e) {
             if ("send".equals(action)) target = "/admin/users";
+            if ("recall".equals(action)) target = "/messages?box=sent";
             flash(req,"error",e.getMessage());
         }
         res.sendRedirect(req.getContextPath()+target);

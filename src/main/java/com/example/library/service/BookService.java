@@ -5,6 +5,7 @@ import com.example.library.dao.impl.JdbcBookDao;
 import com.example.library.dto.BookForm;
 import com.example.library.dto.BookPage;
 import com.example.library.entity.Book;
+import com.example.library.entity.Publication;
 import com.example.library.entity.Role;
 import com.example.library.exception.BusinessException;
 import com.example.library.exception.DataAccessException;
@@ -23,7 +24,7 @@ public final class BookService {
 
     public static final String MSG_BOOK_NOT_FOUND = "图书不存在";
     public static final String MSG_ALREADY_INACTIVE = "该图书已下架，无需重复操作";
-    public static final String MSG_HAS_BORROW_HISTORY = "该书存在借阅记录，无法删除，可改为下架";
+    public static final String MSG_HAS_BORROW_HISTORY = "该书存在待取或借阅记录，无法删除，可改为下架";
     public static final String MSG_DEACTIVATE_CONFLICT = "操作冲突，请刷新后重试";
 
     private final BookDao bookDao;
@@ -58,6 +59,21 @@ public final class BookService {
 
     public BookPage searchForAdmin(String keyword, String page, String categoryId) {
         return bookDao.searchPage(normalizeKeyword(keyword), false, parsePage(page), category(categoryId));
+    }
+
+    public BookPage searchForAdmin(String keyword, String page, String categoryId, String shelf) {
+        return bookDao.searchPage(normalizeKeyword(keyword), shelf(shelf), parsePage(page), category(categoryId));
+    }
+
+    static String shelf(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        if ("on".equals(raw) || "off".equals(raw)) return raw;
+        throw new ValidationException("请选择有效的上架状态", "shelf");
+    }
+
+    private static Publication publication(BookForm form, Publication original) {
+        return PublicationRules.parse(form.getIsbn(), form.getPublisher(), form.getPublishedOn(),
+                form.getMinScore(), original);
     }
 
     static Long category(String raw) {
@@ -98,7 +114,8 @@ public final class BookService {
         String author = requiredText(form.getAuthor(), "作者", MAX_AUTHOR_LENGTH, "author");
         int totalCopies = parseTotalCopies(form.getTotalCopies());
         int inserted = bookDao.insert(new Book(0, title, author, totalCopies, totalCopies, true,
-                category(form.getCategoryId()), null), BookCover.normalize(form.getCoverUpload()));
+                category(form.getCategoryId()), null, false, publication(form, Publication.DEFAULT)),
+                BookCover.normalize(form.getCoverUpload()));
         if (inserted != 1) {
             throw new DataAccessException("新增图书失败");
         }
@@ -114,8 +131,16 @@ public final class BookService {
             throw new ValidationException("请在上传新封面和移除原封面中选择一项", "cover");
         }
         byte[] jpeg = BookCover.normalize(form.getCoverUpload());
-        if (bookDao.updateMeta(bookId, title, author, categoryId, jpeg, form.isRemoveCover()) != 1) {
+        if (bookDao.updateMeta(bookId, title, author, categoryId, jpeg, form.isRemoveCover(),
+                publication(form, original.getPublication())) != 1) {
             throw new NotFoundException(MSG_BOOK_NOT_FOUND);
+        }
+    }
+
+    public void activate(long bookId) {
+        if (bookDao.activate(bookId) != 1) {
+            if (requireBook(bookId).isActive()) throw new BusinessException("该图书已在架，无需重复操作");
+            throw new BusinessException(MSG_DEACTIVATE_CONFLICT);
         }
     }
 

@@ -1,0 +1,9 @@
+<%@ page pageEncoding="UTF-8" %><small class="book-details">
+    <c:if test="${not empty book.publisher}"><c:out value="${book.publisher}"/> </c:if>
+    <c:if test="${not empty book.publishedOn}"><c:out value="${book.publishedOn}"/> </c:if>
+    <c:if test="${not empty book.isbn}">ISBN <c:out value="${book.isbn}"/> </c:if>
+    <span><c:choose>
+        <c:when test="${book.minScore eq 0}">仅馆内阅览</c:when>
+        <c:otherwise>最低 ${book.minScore} 分</c:otherwise>
+    </c:choose></span>
+</small>

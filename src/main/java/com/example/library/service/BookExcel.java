@@ -21,11 +21,11 @@ import org.apache.poi.ss.util.CellRangeAddressList;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
-/** XLSX 文件边界。上传只读取四列原始值，导出使用明确的数据类型。 */
+/** XLSX 文件边界。上传兼容四列和八列模板，导出使用明确的数据类型。 */
 public final class BookExcel {
     public static final int MAX_BYTES = 2 * 1024 * 1024;
     public static final int MAX_ROWS = 500;
-    private static final List<String> FIELDS = List.of("书名", "作者", "分类", "总册数");
+    private static final List<String> FIELDS = List.of("书名", "作者", "分类", "总册数", "ISBN", "出版社", "出版日期", "最低分");
     private static final String OPTIONS = "分类选项";
     private final JdbcBookDao books = new JdbcBookDao();
 
@@ -68,8 +68,10 @@ public final class BookExcel {
                 }
                 Sheet sheet = workbook.getSheetAt(0);
                 Row header = sheet.getRow(0);
-                if (header == null || hasExtra(header)) throw headerError();
-                for (int i = 0; i < FIELDS.size(); i++) {
+                if (header == null) throw headerError();
+                int columns = hasExtra(header, 4) ? FIELDS.size() : 4;
+                if (hasExtra(header, columns)) throw headerError();
+                for (int i = 0; i < columns; i++) {
                     Cell cell = header.getCell(i);
                     if (cell == null || cell.getCellType() != CellType.STRING
                             || !FIELDS.get(i).equals(cell.getStringCellValue().strip())) throw headerError();
@@ -77,9 +79,9 @@ public final class BookExcel {
                 List<Input> result = new ArrayList<>();
                 for (Row row : sheet) {
                     if (row.getRowNum() == 0) continue;
-                    String[] values = {"", "", "", ""};
-                    String error = hasExtra(row) ? "只允许填写前四列，请移除多余数据" : "";
-                    for (int i = 0; i < values.length; i++) {
+                    String[] values = {"", "", "", "", "", "", "", ""};
+                    String error = hasExtra(row, columns) ? "存在表头以外的数据，请使用新版模板" : "";
+                    for (int i = 0; i < columns; i++) {
                         try {
                             values[i] = value(row.getCell(i), i);
                         } catch (ValidationException e) {
@@ -88,7 +90,8 @@ public final class BookExcel {
                     }
                     if (error.isEmpty() && String.join("", values).isEmpty()) continue;
                     if (result.size() == MAX_ROWS) throw invalid("单次最多 500 条书目，请拆分文件");
-                    result.add(new Input(row.getRowNum() + 1, values[0], values[1], values[2], values[3], error));
+                    result.add(new Input(row.getRowNum() + 1, values[0], values[1], values[2], values[3], error,
+                            values[4], values[5], values[6], values[7]));
                 }
                 if (result.isEmpty()) throw invalid("没有图书数据，请从第 2 行开始填写");
                 return result;
@@ -101,12 +104,12 @@ public final class BookExcel {
     }
 
     private static ValidationException headerError() {
-        return invalid("第 1 行应依次为书名、作者、分类、总册数。请使用导入模板，或只复制导出表的前四列");
+        return invalid("第 1 行应依次为书名、作者、分类、总册数，可追加 ISBN、出版社、出版日期、最低分。请使用导入模板");
     }
 
-    private static boolean hasExtra(Row row) {
+    private static boolean hasExtra(Row row, int columns) {
         for (Cell cell : row) {
-            if (cell.getColumnIndex() < FIELDS.size() || cell.getCellType() == CellType.BLANK) continue;
+            if (cell.getColumnIndex() < columns || cell.getCellType() == CellType.BLANK) continue;
             if (cell.getCellType() != CellType.STRING || !cell.getStringCellValue().isBlank()) return true;
         }
         return false;
@@ -122,6 +125,8 @@ public final class BookExcel {
                 yield text;
             }
             case NUMERIC -> {
+                if (column == 6 && DateUtil.isCellDateFormatted(cell))
+                    yield cell.getLocalDateTimeCellValue().toLocalDate().toString();
                 if (DateUtil.isCellDateFormatted(cell)) throw invalid(field + "不能用日期，请检查单元格格式");
                 yield BigDecimal.valueOf(cell.getNumericCellValue()).stripTrailingZeros().toPlainString();
             }
@@ -133,7 +138,10 @@ public final class BookExcel {
     public void template(OutputStream output, boolean example) throws IOException {
         try (XSSFWorkbook workbook = new XSSFWorkbook()) {
             Sheet sheet = workbook.createSheet("图书导入");
-            header(sheet, FIELDS, new int[]{42, 28, 24, 16});
+            header(sheet, FIELDS, new int[]{42, 28, 24, 16, 24, 28, 18, 14});
+            CellStyle text = workbook.createCellStyle();
+            text.setDataFormat(workbook.createDataFormat().getFormat("@"));
+            sheet.setDefaultColumnStyle(4, text);
             DataValidationHelper helper = sheet.getDataValidationHelper();
             DataValidation quantity = helper.createValidation(helper.createIntegerConstraint(
                     DataValidationConstraint.OperatorType.BETWEEN, "1", String.valueOf(BookService.MAX_TOTAL_COPIES)),
@@ -168,16 +176,22 @@ public final class BookExcel {
     }
 
     public void export(String rawKeyword, String rawCategory, OutputStream output) throws IOException {
+        export(rawKeyword, rawCategory, "", output);
+    }
+
+    public void export(String rawKeyword, String rawCategory, String rawShelf, OutputStream output) throws IOException {
+        String shelf = BookService.shelf(rawShelf);
         String keyword = BookService.normalizeKeyword(rawKeyword);
         Long categoryId = BookService.category(rawCategory);
         // 流式写入，内存只保留最近 100 行。封面列只导出有无图片。
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(100)) {
             workbook.setCompressTempFiles(true);
             Sheet sheet = workbook.createSheet("图书清单");
-            List<String> fields = new ArrayList<>(FIELDS);
+            List<String> fields = new ArrayList<>(FIELDS.subList(0, 4));
             fields.addAll(List.of("可借册数", "状态", "图书编号", "封面"));
-            header(sheet, fields, new int[]{42, 28, 24, 16, 16, 14, 24, 12});
-            books.forEachMatching(keyword, categoryId, book -> append(sheet, book));
+            fields.addAll(FIELDS.subList(4, FIELDS.size()));
+            header(sheet, fields, new int[]{42, 28, 24, 16, 16, 14, 24, 12, 24, 28, 18, 14});
+            books.forEachMatching(keyword, categoryId, shelf, book -> append(sheet, book));
             sheet.setAutoFilter(new CellRangeAddress(0, sheet.getLastRowNum(), 0, fields.size() - 1));
             workbook.write(output);
         }
@@ -190,6 +204,10 @@ public final class BookExcel {
         row.createCell(5).setCellValue(book.isActive() ? "在架" : "已下架");
         row.createCell(6).setCellValue(Long.toString(book.getId()));
         row.createCell(7).setCellValue(book.isCoverPresent() ? "有" : "无");
+        row.createCell(8).setCellValue(book.getIsbn());
+        row.createCell(9).setCellValue(book.getPublisher());
+        if (book.getPublishedOn() != null) row.createCell(10).setCellValue(book.getPublishedOn().toString());
+        row.createCell(11).setCellValue(book.getMinScore());
     }
 
     private static void writeRow(Row row, String title, String author, String category, int copies) {

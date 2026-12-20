@@ -22,7 +22,8 @@
         <h1>图书检索</h1>
         <a class="sub-link" href="<c:url value='/loans'/>">我的借阅 <svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#arr"/></svg></a>
     </div>
-    <p class="voice"><span aria-hidden="true" class="ribbon"></span>借期为 14 天，到期前请到柜台归还。</p>
+    <p class="voice"><span aria-hidden="true" class="ribbon"></span>信誉 ${readerBooks.credit()} 分 · 已占用 ${readerBooks.used()} / ${readerBooks.cap()} 个名额
+        <c:if test="${not readerBooks.hasCode()}"> · <a class="plain-link" href="<c:url value='/loans'/>">去申请借阅码</a></c:if></p>
     <c:if test="${overdueCount gt 0}">
         <aside class="due-alert" role="status">
             <span>逾期提醒 · ${overdueCount} 本书已逾期，请尽快到柜台归还。</span>
@@ -31,7 +32,7 @@
     </c:if>
     <form class="search-form" method="get" action="<c:url value='/books'/>">
         <svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#search"/></svg>
-        <input type="search" name="q" maxlength="100" aria-label="按书名或作者搜索" value="<c:out value='${keyword}'/>" placeholder="按书名或作者搜索">
+        <input type="search" name="q" maxlength="100" aria-label="书名、作者、ISBN 或出版社" value="<c:out value='${keyword}'/>" placeholder="书名、作者、ISBN 或出版社">
         <select class="category-choice" name="categoryId" aria-label="图书分类">
             <option value="">全部分类</option>
             <c:forEach var="item" items="${categories}">
@@ -63,22 +64,22 @@
                     <tbody>
                     <c:forEach var="book" items="${requestScope.books}">
                         <tr>
-                            <td><c:if test="${book.coverPresent}"><a class="cover-link" href="<c:url value='/books/cover'/>?bookId=${book.id}" target="_blank" rel="noopener" aria-label="查看《<c:out value='${book.title}'/>》封面（新窗口）"><img width="42" height="60" loading="lazy" src="<c:url value='/books/cover'/>?bookId=${book.id}" alt=""></a></c:if><c:out value="${book.title}"/></td>
+                            <td><c:if test="${book.coverPresent}"><a class="cover-link" href="<c:url value='/books/cover'/>?bookId=${book.id}" target="_blank" rel="noopener" aria-label="查看《<c:out value='${book.title}'/>》封面（新窗口）"><img width="42" height="60" loading="lazy" src="<c:url value='/books/cover'/>?bookId=${book.id}" alt=""></a></c:if><c:out value="${book.title}"/><%@ include file="../common/book-details.jspf" %></td>
                             <td><c:out value="${book.author}"/><c:if test="${not empty book.categoryName}"><small class="category-tag"><c:out value="${book.categoryName}"/></small></c:if></td>
                             <td><c:out value="${book.availableCopies}"/></td>
                             <td><c:out value="${book.totalCopies}"/></td>
                             <td>
                                 <c:choose>
-                                    <c:when test="${book.availableCopies gt 0}">
+                                    <c:when test="${empty readerBooks.reasons()[book.id]}">
                                         <form class="inline-form" action="<c:url value='/loans/borrow'/>" method="post">
                                             <input type="hidden" name="csrfToken"
                                                    value="<c:out value='${sessionScope.csrfToken}'/>">
                                             <input type="hidden" name="bookId" value="${book.id}">
-                                            <button class="link-button" type="submit">借阅</button>
+                                            <button class="link-button" type="submit">申请借阅</button>
                                         </form>
                                     </c:when>
                                     <c:otherwise>
-                                        <span class="status status-returned">暂无可借</span>
+                                        <span class="status status-returned"><c:out value="${readerBooks.reasons()[book.id]}"/></span>
                                     </c:otherwise>
                                 </c:choose>
                             </td>

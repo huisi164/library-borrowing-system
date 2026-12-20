@@ -8,6 +8,7 @@ import com.example.library.dto.BookImport.Input;
 import com.example.library.dto.BookImport.Line;
 import com.example.library.dto.BookImport.Status;
 import com.example.library.entity.Category;
+import com.example.library.entity.Publication;
 import com.example.library.exception.BusinessException;
 import com.example.library.exception.DataAccessException;
 import com.example.library.exception.ValidationException;
@@ -30,10 +31,12 @@ public final class BookImportService {
 
     public BookImport preview(byte[] bytes) {
         List<Input> rows = BookExcel.read(bytes);
+        List<String> codes = rows.stream().map(Input::isbn).map(Publication::compact)
+                .filter(s -> !s.isEmpty()).distinct().toList();
         List<String> titles = rows.stream().map(Input::title)
                 .filter(t -> !t.isBlank() && t.length() <= BookService.MAX_TITLE_LENGTH).distinct().toList();
         try (Connection conn = DBUtil.getConnection()) {
-            return check(rows, categories.all(conn, false), books.existing(conn, titles, false));
+            return check(rows, categories.all(conn, false), books.existing(conn, titles, codes, false));
         } catch (SQLException e) {
             throw new DataAccessException("核对图书信息失败", e);
         }
@@ -42,6 +45,8 @@ public final class BookImportService {
     static BookImport check(List<Input> rows, List<Category> categories, List<Existing> existing) {
         Map<String, Long> ids = new HashMap<>();
         for (Category category : categories) ids.put(category.name(), category.id());
+        Set<String> codes = new HashSet<>();
+        for (Existing book : existing) if (book.isbn() != null) codes.add(book.isbn());
         Set<Key> catalog = new HashSet<>();
         for (Existing book : existing) catalog.add(new Key(book.title(), book.author()));
         Map<Key, Integer> first = new HashMap<>();
@@ -52,6 +57,7 @@ public final class BookImportService {
             String category = row.category().strip();
             String copies = row.copies().strip();
             Long categoryId = ids.get(category);
+            Publication data = Publication.DEFAULT;
             Status status = Status.ADD;
             String message = "新增";
             try {
@@ -62,6 +68,8 @@ public final class BookImportService {
                 if (!category.isEmpty() && categoryId == null) {
                     throw new ValidationException("找不到该分类，请先创建或留空", "category");
                 }
+                data = PublicationRules.parse(row.isbn(), row.publisher(), row.publishedOn(),
+                        row.minScore().isBlank() ? null : row.minScore(), Publication.DEFAULT);
                 Key key = new Key(title, author);
                 Integer earlier = first.putIfAbsent(key, row.number());
                 if (catalog.contains(key)) {
@@ -70,12 +78,14 @@ public final class BookImportService {
                 } else if (earlier != null) {
                     status = Status.SKIP;
                     message = "与第 " + earlier + " 行重复，跳过";
+                } else if (data.isbn() != null && !codes.add(data.isbn())) {
+                    throw new ValidationException("ISBN 与馆藏或本批书目重复", "isbn");
                 }
             } catch (ValidationException e) {
                 status = Status.ERROR;
                 message = e.getMessage();
             }
-            result.add(new Line(row.number(), title, author, category, categoryId, copies, status, message));
+            result.add(new Line(row.number(), title, author, category, categoryId, copies, status, message, data));
         }
         return new BookImport(result);
     }
@@ -90,7 +100,8 @@ public final class BookImportService {
             conn.setAutoCommit(false);
             try {
                 List<Category> current = categories.all(conn, true);
-                List<Existing> found = books.existing(conn, titles, true);
+                List<Existing> found = books.existing(conn, titles,
+                        additions.stream().map(l -> l.data().isbn()).filter(Objects::nonNull).toList(), true);
                 verifyUnchanged(additions, current, found);
                 books.insert(conn, additions);
                 conn.commit();
@@ -99,18 +110,22 @@ public final class BookImportService {
                 throw e;
             }
         } catch (SQLException e) {
+            if (e.getErrorCode() == 1062) throw new BusinessException("ISBN 已存在，本批未导入，请重新检查");
             throw new DataAccessException("批量导入图书失败", e);
         }
     }
 
     static void verifyUnchanged(List<Line> additions, List<Category> current, List<Existing> existing) {
         Set<Category> categories = new HashSet<>(current);
+        Set<String> codes = new HashSet<>();
+        for (Existing book : existing) if (book.isbn() != null) codes.add(book.isbn());
         Set<Key> catalog = new HashSet<>();
         for (Existing book : existing) catalog.add(new Key(book.title(), book.author()));
         for (Line line : additions) {
             if ((line.categoryId() != null && !categories.contains(new Category(line.categoryId(), line.category())))
-                    || !catalog.add(new Key(line.title(), line.author()))) {
-                throw new BusinessException("第 " + line.number() + " 行的书目或分类已变化，本批未导入，请重新检查文件");
+                    || !catalog.add(new Key(line.title(), line.author()))
+                    || (line.data().isbn() != null && !codes.add(line.data().isbn()))) {
+                throw new BusinessException("第 " + line.number() + " 行的书目、ISBN 或分类已变化，本批未导入，请重新检查文件");
             }
         }
     }

@@ -2,6 +2,7 @@ package com.example.library.dao;
 
 import com.example.library.dto.BookPage;
 import com.example.library.entity.Book;
+import com.example.library.entity.Publication;
 import java.sql.Connection;
 import java.util.List;
 
@@ -29,16 +30,31 @@ public interface BookDao {
     /** 分页使用服务端指定的上架范围，与库存事务相互独立。 */
     BookPage searchPage(String keyword, boolean activeOnly, long requestedPage, Long categoryId);
 
+    default BookPage searchPage(String keyword, String shelf, long page, Long categoryId) {
+        if ("off".equals(shelf)) throw new UnsupportedOperationException("不支持下架筛选");
+        return searchPage(keyword, "on".equals(shelf), page, categoryId);
+    }
+
     /** 新增图书，初始可借数等于总册数，返回影响行数。 */
     int insert(Book book, byte[] coverJpeg);
 
     /** 无新图且未勾选移除时保持原封面。库存字段不受影响。 */
     int updateMeta(long bookId, String title, String author, Long categoryId, byte[] coverJpeg, boolean removeCover);
 
+    default int updateMeta(long id, String title, String author, Long categoryId, byte[] cover,
+                           boolean removeCover, Publication publication) {
+        if (!Publication.DEFAULT.equals(publication)) throw new UnsupportedOperationException("不支持出版资料");
+        return updateMeta(id, title, author, categoryId, cover, removeCover);
+    }
+
     /** 下架图书：is_active 置为 0，返回影响行数。 */
     int deactivate(long bookId);
 
-    /** 统计在借、已归还及已归档的借阅记录。 */
+    default int activate(long bookId) {
+        throw new UnsupportedOperationException("不支持重新上架");
+    }
+
+    /** 统计待取、在借、已归还及已归档的借阅记录。 */
     long countBorrowHistory(long bookId);
 
     /**

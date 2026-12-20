@@ -47,6 +47,9 @@ public final class AdminBookFormServlet extends BaseServlet {
             Book book = service.requireBook(bookId);
             req.setAttribute("hasCover", book.isCoverPresent());
             BookForm form = BookForm.of(book.getId(), book.getTitle(), book.getAuthor(), book.getTotalCopies());
+            var stock = service.stock(bookId);
+            req.setAttribute("stock", stock);
+            form.setOnsiteCopies(String.valueOf(stock.onsite()));
             form.setIsbn(book.getIsbn());
             form.setPublisher(book.getPublisher());
             if (book.getPublishedOn() != null) form.setPublishedOn(book.getPublishedOn().toString());

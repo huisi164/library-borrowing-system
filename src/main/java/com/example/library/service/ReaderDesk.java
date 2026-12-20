@@ -101,9 +101,15 @@ public final class ReaderDesk {
             throw new BusinessException("请先在我的借阅中申请借阅码");
     }
 
+    /** 读者搜索允许无匹配后继续查用户名。借阅码只按完整值、区分大小写查询。 */
+    public long findCodeOwner(String code) {
+        if (code == null || !code.matches("[A-Za-z0-9]{10}")) return 0;
+        return DeskDao.transact(db -> db.number("SELECT user_id FROM readers WHERE loan_code=?", code));
+    }
+
     public long lookup(String code) {
         validate(code);
-        long uid = DeskDao.transact(db -> db.number("SELECT user_id FROM readers WHERE loan_code=?",code));
+        long uid = findCodeOwner(code);
         if (uid == 0) throw new BusinessException("借阅码无效或已注销");
         return uid;
     }

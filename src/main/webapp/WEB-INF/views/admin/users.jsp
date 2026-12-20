@@ -20,11 +20,12 @@
         <h1>读者管理</h1>
         <a href="<c:url value='/admin/users/new'/>" class="add" title="新增读者" aria-label="新增读者"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#plus"/></svg><span>新增读者</span></a>
     </div>
-    <p class="voice"><span aria-hidden="true" class="ribbon"></span>勾选编号后可群发消息。展开读者姓名下方的信誉分可调整分数或管理借阅码。</p>
-    <form class="search-form" method="get" action="<c:url value='/admin/users'/>">
+    <p class="voice"><span aria-hidden="true" class="ribbon"></span>借阅码需输入完整 10 位，区分大小写。勾选编号后可群发消息。展开读者姓名下方的信誉分可调整分数或管理借阅码。</p>
+    <form class="search-form" method="post" autocomplete="off" action="<c:url value='/admin/users'/>">
+        <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
         <svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#search"/></svg>
-        <input type="search" name="q" maxlength="100" aria-label="按用户名搜索" value="<c:out value='${keyword}'/>" placeholder="按用户名搜索">
-        <c:if test="${not empty keyword}">
+        <input type="search" name="q" maxlength="100" autocapitalize="none" spellcheck="false" aria-label="用户名或完整借阅码" value="<c:out value='${keyword}'/>" placeholder="用户名或完整借阅码">
+        <c:if test="${byCode or not empty keyword}">
             <a class="icon-button" href="<c:url value='/admin/users'/>" title="清空条件" aria-label="清空条件"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#close"/></svg></a>
         </c:if>
         <button class="go muted" aria-label="搜索" title="搜索" type="submit"><svg class="icon" aria-hidden="true"><use href="<c:url value='/assets/icons.svg'/>#arr"/></svg></button>
@@ -37,7 +38,7 @@
             <button name="action" value="send">发送给所选读者</button>
         </form>
     </details>
-    <div class="list-heading"><span>${empty keyword ? '全部读者' : '搜索结果'}</span><span>共 ${total} 位读者 · 第 ${number} / ${pages} 页</span></div>
+    <div class="list-heading"><span>${byCode ? '借阅码匹配结果' : (empty keyword ? '全部读者' : '搜索结果')}</span><span>共 ${total} 位读者 · 第 ${number} / ${pages} 页</span></div>
     <c:choose>
         <c:when test="${empty readers}"><p class="empty">没有找到读者，请更换搜索词或新增读者。</p></c:when>
         <c:otherwise>

@@ -5,6 +5,8 @@ import com.example.library.dao.BorrowRecordDao;
 import com.example.library.dto.BorrowRecordRow;
 import com.example.library.dto.BookPage;
 import com.example.library.entity.Book;
+import com.example.library.entity.BookStock;
+import com.example.library.entity.Publication;
 import com.example.library.entity.BorrowRecord;
 import com.example.library.exception.DataAccessException;
 import com.example.library.util.ConnectionSource;
@@ -40,7 +42,7 @@ public final class FakeLibrary {
         public final long id;
         public String title;
         public String author;
-        public final int total;
+        public int total;
         public int available;
         public boolean active;
         public Long categoryId;
@@ -335,6 +337,22 @@ public final class FakeLibrary {
             state.categoryId = categoryId;
             if (removeCover || coverJpeg != null) state.cover = coverJpeg;
             return 1;
+        }
+
+        @Override
+        public BookStock stock(long id) {
+            BookState row = db.books.get(id);
+            return new BookStock(row.total, row.available, row.total - row.available, 0);
+        }
+
+        @Override
+        public int updateWithStock(long id, String title, String author, Long categoryId, byte[] cover,
+                                   boolean removeCover, Publication data, String expected, int onsite) {
+            BookStock next = stock(id).resize(expected, onsite);
+            int changed = updateMeta(id, title, author, categoryId, cover, removeCover, data);
+            db.books.get(id).available = next.available();
+            db.books.get(id).total = next.total();
+            return changed;
         }
 
         @Override

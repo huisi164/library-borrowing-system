@@ -35,6 +35,7 @@
         <form id="compose" method="post" action="<c:url value='/messages'/>" class="desk-form">
             <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
             <textarea name="body" maxlength="800" required rows="3" placeholder="勾选下方本页的收件人，输入要发送的消息" aria-label="消息内容"></textarea>
+            <%@ include file="../common/select-page.jspf" %>
             <button name="action" value="send">发送给所选读者</button>
         </form>
     </details>
@@ -61,11 +62,11 @@
                                     <button name="action" value="credit">保存</button>
                                 </form>
                                 <c:if test="${not empty p.loan_code}">
-                                    <code class="desk-code"><c:out value="${p.loan_code}"/></code>
                                     <form class="desk-form" action="<c:url value='/admin/account'/>" method="post" onsubmit="return confirm('确认注销？读者需要重新申请，原有借阅保留。')">
                                         <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                                         <input type="hidden" name="userId" value="${reader.id}">
                                         <input type="hidden" name="code" value="${p.loan_code}">
+                                        <code class="desk-code"><c:out value="${p.loan_code}"/></code>
                                         <button class="quiet" name="action" value="revoke">删除借阅码</button>
                                     </form>
                                 </c:if>

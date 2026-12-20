@@ -24,7 +24,10 @@
             <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
             <div class="desk-actions">
                 <c:choose>
-                    <c:when test="${sent}"><button name="action" value="recall" onclick="return confirm('确认撤回所选消息？')">撤回并删除</button></c:when>
+                    <c:when test="${sent}">
+                        <%@ include file="common/select-page.jspf" %>
+                        <button name="action" value="recall" onclick="return confirm('确认撤回所选消息？')">撤回并删除</button>
+                    </c:when>
                     <c:otherwise>
                         <button name="action" value="read">标为已读</button>
                         <button class="quiet" name="action" value="hide" onclick="return confirm('删除所选消息？')">删除所选</button>

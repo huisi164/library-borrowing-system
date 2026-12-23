@@ -45,10 +45,11 @@ public final class JdbcBookImportDao {
                 ps.setObject(3, line.categoryId(), Types.BIGINT);
                 ps.setInt(4, line.quantity());
                 ps.setInt(5, line.quantity());
-                ps.setString(6, line.data().isbn());
-                ps.setString(7, line.data().publisher());
-                ps.setObject(8, line.data().publishedOn(), Types.DATE);
-                ps.setInt(9, line.data().minScore());
+                var data = line.data();
+                ps.setString(6, data.getIsbn());
+                ps.setString(7, data.getPublisher());
+                ps.setObject(8, data.getPublishedOn(), Types.DATE);
+                ps.setInt(9, data.getMinScore());
                 ps.addBatch();
             }
             int[] results = ps.executeBatch();

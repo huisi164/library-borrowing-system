@@ -71,4 +71,45 @@ public final class CounterDao {
                 + "r.due_date,r.renewals,DATEDIFF(r.due_date,CURDATE()) remaining FROM borrow_records r "
                 + "JOIN books b ON b.id=r.book_id WHERE r.user_id=? AND r.returned_at IS NULL ORDER BY r.due_date,r.id", uid);
     }
+
+    public int deleteHold(long id, long uid) throws SQLException {
+        return db.update("DELETE FROM pickup_holds WHERE id=? AND user_id=?", id, uid);
+    }
+
+    public int claimValidHold(long id) throws SQLException {
+        return db.update("DELETE FROM pickup_holds WHERE id=? AND expires_at>NOW()", id);
+    }
+
+    public int insertLoan(Owner owner, int days) throws SQLException {
+        return db.update("INSERT INTO borrow_records(user_id,book_id,borrowed_at,due_date) "
+                + "VALUES(?,?,NOW(),CURDATE()+INTERVAL ? DAY)", owner.uid(), owner.bookId(), days);
+    }
+
+    public int renew(long id, int days, int used) throws SQLException {
+        return db.update("UPDATE borrow_records SET due_date=DATE_ADD(due_date,INTERVAL ? DAY),renewals=renewals+1 "
+                + "WHERE id=? AND returned_at IS NULL AND renewals=? AND due_date>=CURDATE()", days, id, used);
+    }
+
+    public String dueDate(long id) throws SQLException {
+        return db.one("SELECT due_date FROM borrow_records WHERE id=?", id).get("due_date").toString();
+    }
+
+    public int markReturned(long id) throws SQLException {
+        return db.update("UPDATE borrow_records SET returned_at=NOW() WHERE id=? AND returned_at IS NULL", id);
+    }
+
+    public Map<String,Object> readerName(long uid) throws SQLException {
+        return db.one("SELECT username FROM users WHERE id=?", uid);
+    }
+
+    /** 候选列表不加锁，实际释放前须在对应读者的事务内重新检查。 */
+    public List<Map<String,Object>> expiredHolds(long uid, long bookId) throws SQLException {
+        return db.rows("SELECT id,user_id,book_id FROM pickup_holds "
+                + "WHERE expires_at<=NOW() AND (?=0 OR user_id=? OR book_id=?)", uid, uid, bookId);
+    }
+
+    public boolean lockExpiredHold(long id, Owner owner) throws SQLException {
+        return db.number("SELECT id FROM pickup_holds WHERE id=? AND user_id=? AND book_id=? "
+                + "AND expires_at<=NOW() FOR UPDATE", id, owner.uid(), owner.bookId()) == id;
+    }
 }

@@ -44,7 +44,7 @@ public final class BookImportService {
 
     static BookImport check(List<Input> rows, List<Category> categories, List<Existing> existing) {
         Map<String, Long> ids = new HashMap<>();
-        for (Category category : categories) ids.put(category.name(), category.id());
+        for (Category category : categories) ids.put(category.getName(), category.getId());
         Set<String> codes = new HashSet<>();
         for (Existing book : existing) if (book.isbn() != null) codes.add(book.isbn());
         Set<Key> catalog = new HashSet<>();
@@ -122,9 +122,10 @@ public final class BookImportService {
         Set<Key> catalog = new HashSet<>();
         for (Existing book : existing) catalog.add(new Key(book.title(), book.author()));
         for (Line line : additions) {
+            String isbn = line.data().getIsbn();
             if ((line.categoryId() != null && !categories.contains(new Category(line.categoryId(), line.category())))
                     || !catalog.add(new Key(line.title(), line.author()))
-                    || (line.data().isbn() != null && !codes.add(line.data().isbn()))) {
+                    || (isbn != null && !codes.add(isbn))) {
                 throw new BusinessException("第 " + line.number() + " 行的书目、ISBN 或分类已变化，本批未导入，请重新检查文件");
             }
         }

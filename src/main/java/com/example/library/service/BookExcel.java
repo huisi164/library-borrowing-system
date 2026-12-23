@@ -153,7 +153,7 @@ public final class BookExcel {
             if (!categories.isEmpty()) {
                 Sheet options = workbook.createSheet(OPTIONS);
                 int i = 0;
-                for (Category category : categories) options.createRow(i++).createCell(0).setCellValue(category.name());
+                for (Category category : categories) options.createRow(i++).createCell(0).setCellValue(category.getName());
                 workbook.setSheetHidden(1, true);
                 Name range = workbook.createName();
                 range.setNameName("BookCategories");
@@ -166,7 +166,7 @@ public final class BookExcel {
                 sheet.addValidationData(list);
             }
             if (example) {
-                String category = categories.stream().map(Category::name).filter("文学"::equals).findFirst().orElse("");
+                String category = categories.stream().map(Category::getName).filter("文学"::equals).findFirst().orElse("");
                 writeRow(sheet.createRow(1), "图书馆的清晨", "沈知夏", category, 3);
                 writeRow(sheet.createRow(2), "山谷来信", "许溪", "", 2);
                 writeRow(sheet.createRow(3), "夜航笔记", "苏遥", "", 1);

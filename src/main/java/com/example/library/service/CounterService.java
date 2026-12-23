@@ -2,6 +2,7 @@ package com.example.library.service;
 
 import com.example.library.dao.impl.CounterDao;
 import com.example.library.dao.impl.DeskDao;
+import com.example.library.entity.BorrowRecord;
 import com.example.library.dao.impl.JdbcBookDao;
 import com.example.library.exception.BusinessException;
 import java.sql.Connection;
@@ -61,7 +62,7 @@ public final class CounterService {
     }
 
     private void release(DeskDao db, long id, CounterDao.Owner owner, String title, boolean expired) throws SQLException {
-        requireOne(db.update("DELETE FROM pickup_holds WHERE id=? AND user_id=?", id, owner.uid()));
+        requireOne(new CounterDao(db).deleteHold(id, owner.uid()));
         requireOne(books.incrementAvailable(db.connection(), owner.bookId()));
         MessageService.deliver(db.connection(), owner.uid(), "《" + title + "》" +
                 (expired ? "超过领取时限，已释放。" : "已取消申请。"), (expired ? "expired:" : "cancel:") + id);
@@ -81,10 +82,9 @@ public final class CounterService {
             if (!dao.lockHold(id, owner)) throw new BusinessException("已超过领取时限");
             eligible(book, credit, ReaderDesk.occupied(c, owner.uid()) - 1);
             // 待取已经扣过库存，领取只转换记录。写入时再次校验截止时刻。
-            requireOne(db.update("DELETE FROM pickup_holds WHERE id=? AND expires_at>NOW()", id));
-            requireOne(db.update("INSERT INTO borrow_records(user_id,book_id,borrowed_at,due_date) "
-                    + "VALUES(?,?,NOW(),CURDATE()+INTERVAL 14 DAY)", owner.uid(), owner.bookId()));
-            MessageService.deliver(c, owner.uid(), "已领取《" + book.title() + "》，借期 14 天。", "collect:" + id);
+            requireOne(dao.claimValidHold(id));
+            requireOne(dao.insertLoan(owner, BorrowRecord.LOAN_DAYS));
+            MessageService.deliver(c, owner.uid(), "已领取《" + book.title() + "》，借期 " + BorrowRecord.LOAN_DAYS + " 天。", "collect:" + id);
             return null;
         });
     }
@@ -100,9 +100,8 @@ public final class CounterService {
             var loan = dao.lockLoan(id, owner);
             if (loan.renewals() != used) throw new BusinessException("续借次数已变化，请刷新后再试");
             LoanPolicy.checkRenewal(score, loan.renewals(), days, loan.overdue());
-            requireOne(db.update("UPDATE borrow_records SET due_date=DATE_ADD(due_date,INTERVAL ? DAY),renewals=renewals+1 "
-                    + "WHERE id=? AND returned_at IS NULL AND renewals=? AND due_date>=CURDATE()", days, id, used));
-            String date = db.one("SELECT due_date FROM borrow_records WHERE id=?", id).get("due_date").toString();
+            requireOne(dao.renew(id, days, used));
+            String date = dao.dueDate(id);
             String text = "《" + book.title() + "》已续借至 " + date + "，剩余 " + (LoanPolicy.renewals(score)-used-1) + " 次";
             MessageService.deliver(db.connection(), uid, text, "renew:" + id + ":" + (used+1));
             return text;
@@ -118,7 +117,7 @@ public final class CounterService {
             ReaderDesk.verify(c, owner.uid(), code);
             dao.lockBook(owner.bookId());
             dao.lockLoan(id, owner);
-            requireOne(db.update("UPDATE borrow_records SET returned_at=NOW() WHERE id=? AND returned_at IS NULL", id));
+            requireOne(dao.markReturned(id));
             requireOne(books.incrementAvailable(c, owner.bookId()));
             CreditService.settleReturn(c, owner.uid(), id);
             return null;
@@ -145,7 +144,7 @@ public final class CounterService {
         return DeskDao.transact(db -> {
             ReaderDesk.verify(db.connection(), uid, code);
             var dao = new CounterDao(db);
-            var result = db.one("SELECT username FROM users WHERE id=?", uid);
+            var result = dao.readerName(uid);
             result.put("holds", dao.holds(uid));
             result.put("loans", dao.loans(uid));
             return result;
@@ -154,17 +153,16 @@ public final class CounterService {
 
     /** 先找候选，再在各自的短事务内复核。0,0 表示后台全量检查。 */
     private void expire(long uid, long bookId) {
-        var rows = DeskDao.transact(db -> db.rows("SELECT id,user_id,book_id FROM pickup_holds "
-                + "WHERE expires_at<=NOW() AND (?=0 OR user_id=? OR book_id=?)", uid, uid, bookId));
+        var rows = DeskDao.transact(db -> new CounterDao(db).expiredHolds(uid, bookId));
         for (var row : rows) {
             long id = CounterDao.number(row, "id");
             var owner = new CounterDao.Owner(CounterDao.number(row,"user_id"), CounterDao.number(row,"book_id"));
             try {
                 DeskDao.transact(db -> {
                     ReaderDesk.lock(db.connection(), owner.uid());
-                    var book = new CounterDao(db).lockBook(owner.bookId());
-                    if (db.number("SELECT id FROM pickup_holds WHERE id=? AND user_id=? AND book_id=? "
-                            + "AND expires_at<=NOW() FOR UPDATE", id, owner.uid(), owner.bookId()) == id)
+                    var dao = new CounterDao(db);
+                    var book = dao.lockBook(owner.bookId());
+                    if (dao.lockExpiredHold(id, owner))
                         release(db, id, owner, book.title(), true);
                     return null;
                 });
@@ -177,11 +175,9 @@ public final class CounterService {
 
     public void scan() {
         expire(0, 0);
-        var users = DeskDao.transact(db -> db.rows("SELECT DISTINCT user_id FROM borrow_records "
-                + "WHERE returned_at IS NULL AND due_date<=CURDATE()+INTERVAL 3 DAY"));
-        for (var row : users) {
+        for (long uid : CreditService.dueReaders()) {
             try {
-                CreditService.refresh(CounterDao.number(row, "user_id"));
+                CreditService.refresh(uid);
             } catch (RuntimeException e) {
                 LOG.log(Level.WARNING, "到期检查失败，下一轮重试", e);
             }

@@ -21,6 +21,10 @@ public record BookImport(List<Line> lines) implements Serializable {
 
     public record Line(int number, String title, String author, String category, Long categoryId,
                        String copies, Status status, String message, Publication data) implements Serializable {
+        // 用户确认时必须使用预览当时的资料，不能被外部的 Setter 修改。
+        public Line { data = new Publication(data); }
+        @Override public Publication data() { return new Publication(data); }
+
         public boolean add() { return status == Status.ADD; }
         public boolean error() { return status == Status.ERROR; }
         public int quantity() { return Integer.parseInt(copies); }

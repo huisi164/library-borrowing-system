@@ -88,8 +88,9 @@
                             <td>${line.number()}</td>
                             <td><c:out value="${line.title()}"/>
                                 <c:if test="${not line.error()}"><small class="book-details">
-                                    <c:out value="${line.data().isbn()}"/> <c:out value="${line.data().publisher()}"/>
-                                    <c:out value="${line.data().publishedOn()}"/> 最低分 ${line.data().minScore()}
+                                    <c:set var="publication" value="${line.data()}"/>
+                                    <c:out value="${publication.isbn}"/> <c:out value="${publication.publisher}"/>
+                                    <c:out value="${publication.publishedOn}"/> 最低分 ${publication.minScore}
                                 </small></c:if>
                             </td>
                             <td><c:out value="${line.author()}"/></td>

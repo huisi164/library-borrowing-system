@@ -159,7 +159,27 @@ Copy-Item target\library.war (Join-Path $base 'webapps')
 
 控制台应显示 Tomcat 9 和 Java 17。`logs/localhost*.log` 应出现 `Library DB ready`。打开 [登录页](http://localhost:8080/library/login)，应显示中文用户名和密码输入框，查看页面源代码可见非空的 `csrfToken`。按 Ctrl+C 停止前台 Tomcat。若出现 404，请先检查 WAR 名称与启动日志，数据库检查失败时核对三个变量和应用账号授权。
 
+### 数据库连接与页面耗时
+
+每个应用实例使用一个 HikariCP 连接池，最少保留 1 条空闲连接，最多使用 10 条连接。沿用上述三个环境变量和 TLS 设置。调用方用 `try-with-resources` 归还连接，事务仍由业务层提交或回滚。Tomcat 卸载应用时先停止定时检查，再关闭连接池。
+
+在本机使用 01 和 02 初始化的独立演示库，启动应用后用 PowerShell 7 运行以下脚本。它登录演示账号，对每个页面预热 20 次，再串行请求 100 次，检查样本书名并输出中位数和第 95 百分位耗时（毫秒）。计时包含 HTTP 响应正文，不含登录、静态资源和浏览器渲染。比较两个版本时请使用相同的数据库、JDBC 设置和 Tomcat 配置。读者访问会触发到期检查。
+
+```powershell
+./scripts/measure-pages.ps1 -Base http://127.0.0.1:8080/library
+```
+
+在配置了同一演示库环境变量的终端执行 `mvn test -Dtest=DBUtilMysqlIT` 可检查连接复用、未提交写入的回滚和事务设置的恢复。
+
 ## 4. 开发交接
+
+### MVC 分层与实体
+
+- Servlet 接收请求并调用 Service，JSP 通过 EL 和 JSTL 展示结果。以领取为例，`CounterService.collect` 负责核对借阅码、判断借阅资格和组织事务，`CounterDao` 负责锁定待取记录、删除有效预约和插入借阅记录，`MessageDao` 负责写入通知。三项写入共用同一条 JDBC 连接，任意一步失败都会回滚。
+- `ReaderDeskDao` 负责读者资料和借阅码，`CreditDao` 负责到期检查和信誉结算的数据读写。是否扣分、是否奖励、何时提醒由 `CreditService` 判断。启动时的表结构检查由 `SchemaDao` 只读执行。
+- `entity` 下的 `Book`、`BorrowRecord`、`User`、`Category` 和 `Publication` 提供公共无参构造方法及属性读写方法。`Role` 是角色枚举。Excel 预览保存出版资料副本，防止后续修改改变待确认的内容。执行 `mvn test -Dtest=EntityBeanTest` 可检查属性读写和副本隔离。
+
+### 模块协作
 
 - A 的读者管理入口为 `/admin/users`，已在管理员导航接入，B 合并公共样式时保留此链接。C 删除已归还借阅时，在同一事务先保存 `borrow_record_archive(record_id,user_id,book_id,borrowed_at,due_date,returned_at,deleted_at)`，再删除原记录。归档的两个外键禁止删除有历史的读者和图书。
 

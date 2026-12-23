@@ -69,6 +69,7 @@
                     </tbody>
                 </table>
             </div>
+            <jsp:include page="../common/book-pagination.jsp"/>
         </c:otherwise>
     </c:choose>
 </main>

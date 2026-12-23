@@ -1,6 +1,7 @@
+param([string]$Base = "http://127.0.0.1:8080/library")
+
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $ErrorActionPreference = "Stop"
-$BASE = "http://127.0.0.1:8080/library"
 $script:results = New-Object System.Collections.ArrayList
 $run = Get-Date -Format "MMddHHmmss"
 $bookTitle = "测试书$run"
@@ -50,7 +51,11 @@ $r = Req $admin "$BASE/login" "POST" @{ username = "admin"; password = "admin123
 Note "管理员登录" (($r.Status -eq 302) -and $r.Location -match "/admin/books") "status=$($r.Status) location=$($r.Location)"
 
 $list = Req $admin "$BASE/admin/books"
-$has = $list.Body.Contains("三体") -and $list.Body.Contains("活着") -and $list.Body.Contains("平凡的世界")
+$has = $true
+foreach ($sample in "三体", "活着", "平凡的世界") {
+    $samplePage = Req $admin ("$BASE/admin/books?q=" + (Q $sample))
+    $has = $has -and $samplePage.Body.Contains("<td>$sample</td>")
+}
 Note "管理员图书列表含演示样书" (($list.Status -eq 200) -and $has) "status=$($list.Status) 命中3本=$has"
 $tok = Csrf $list.Body
 
@@ -92,8 +97,12 @@ Note "重复下架给友好提示" (($dd.Status -eq 302) -and $ad.Body.Contains(
 
 # ============ 归还 ============
 $lp2 = Req $admin "$BASE/admin/loans"
-$mrec = [regex]::Match($lp2.Body, 'name="recordId"\s+value="(\d+)"')
-$recId = if ($mrec.Success) { $mrec.Groups[1].Value } else { "" }
+$loanRows = [regex]::Matches($lp2.Body, '(?s)<tr>.*?</tr>') |
+    Where-Object { $_.Value.Contains("<td>$bookTitle</td>") -and $_.Value.Contains("<td>reader1</td>") }
+if (@($loanRows).Count -ne 1) { throw "找不到本批次唯一借阅记录，停止归还" }
+$mrec = [regex]::Match($loanRows.Value, 'name="recordId"\s+value="(\d+)"')
+if (!$mrec.Success) { throw "本批次借阅记录没有归还入口" }
+$recId = $mrec.Groups[1].Value
 $ltok = Csrf $lp2.Body
 $ret = Req $admin "$BASE/admin/loans/return" "POST" @{ recordId = $recId; csrfToken = $ltok }
 $l5 = Req $admin ("$BASE/admin/books?q=" + (Q $bookTitle))
@@ -128,7 +137,7 @@ Note "总册数为 0 返回 400 并回填" (($z.Status -eq 400) -and $z.Body.Con
 
 $cur3 = Req $admin "$BASE/admin/books"
 $tk3 = Csrf $cur3.Body
-$ed = Req $admin "$BASE/admin/books/update" "POST" @{ bookId = "2"; title = "活着"; author = "余华"; csrfToken = $tk3 }
+$ed = Req $admin "$BASE/admin/books/update" "POST" @{ bookId = $newId; title = $bookTitle; author = "B组"; csrfToken = $tk3 }
 $ea = Req $admin "$BASE/admin/books"
 Note "原值编辑保存成功" (($ed.Status -eq 302) -and $ea.Body.Contains("图书信息已更新")) "status=$($ed.Status) 提示=$($ea.Body.Contains('图书信息已更新'))"
 
@@ -147,5 +156,6 @@ Write-Host "===== 汇总（批次 $run）====="
 $script:results | Format-Table -AutoSize | Out-String -Width 220 | Write-Host
 $pass = ($script:results | Where-Object { $_.结果 -eq "通过" }).Count
 Write-Host ("通过 {0} / {1}" -f $pass, $script:results.Count)
+if ($pass -ne $script:results.Count) { throw "存在未通过的图书验收场景" }
 
 

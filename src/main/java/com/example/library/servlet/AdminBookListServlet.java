@@ -1,12 +1,11 @@
 package com.example.library.servlet;
 
-import com.example.library.entity.Book;
+import com.example.library.dto.BookPage;
 import com.example.library.exception.DataAccessException;
 import com.example.library.exception.ValidationException;
 import com.example.library.filter.CsrfFilter;
 import com.example.library.service.BookService;
 import java.io.IOException;
-import java.util.List;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
@@ -24,9 +23,9 @@ public final class AdminBookListServlet extends BaseServlet {
             return;
         }
         String keyword = req.getParameter("q");
-        List<Book> books;
+        BookPage page;
         try {
-            books = service.searchForAdmin(keyword);
+            page = service.searchForAdmin(keyword, req.getParameter("page"));
         } catch (ValidationException e) {
             res.sendError(HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
             return;
@@ -38,7 +37,11 @@ public final class AdminBookListServlet extends BaseServlet {
         if (session.getAttribute("csrfToken") == null) {
             CsrfFilter.renew(session);
         }
-        req.setAttribute("books", books);
+        req.setAttribute("books", page.books());
+        req.setAttribute("bookCount", page.total());
+        req.setAttribute("pageNumber", page.number());
+        req.setAttribute("totalPages", page.pages());
+        req.setAttribute("bookListPath", "/admin/books");
         req.setAttribute("keyword", keyword == null ? "" : keyword.trim());
         moveFlash(req);
         render(req, res, "admin/books");
